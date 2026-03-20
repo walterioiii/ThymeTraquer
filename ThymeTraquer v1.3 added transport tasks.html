@@ -1,0 +1,980 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+    <script>
+    window.addEventListener('load', function() {
+        // 1. Get the last modified date
+        const lastMod = document.lastModified;
+        const storedMod = localStorage.getItem('site_last_mod');
+        const displayElement = document.getElementById('debug-timestamp');
+
+        // 2. Update the visual timestamp for you to see
+        if (displayElement) {
+        displayElement.innerText = "Build: " + lastMod;
+        }
+
+        // 3. The Cache-Buster Logic
+        if (storedMod && storedMod !== lastMod) {
+        localStorage.setItem('site_last_mod', lastMod);
+        console.log("New version detected. Reloading...");
+        window.location.reload(true);
+        } else {
+        localStorage.setItem('site_last_mod', lastMod);
+        }
+    });
+    </script>
+       <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Time Tracker – Jobs + Tasks</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+        body { font-family: 'Inter', system-ui, sans-serif;
+                overscroll-behavior: none; 
+                -webkit-user-select: none;
+                user-select: none; }
+        .tail-container { max-width: 28rem; margin-left: auto; margin-right: auto; }
+        .history-entry, .chip-btn { transition: all 0.2s ease; }
+        .history-entry:hover, .chip-btn:hover { transform: translateY(-1px); }
+        .live-dot { animation: pulse 2s infinite; }
+        @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
+        .selected { border-color: #a78bfa !important; background-color: rgba(167, 139, 250, 0.15) !important; }
+        
+        /* Mobile optimization */
+        @media (max-width: 640px) {
+            .tail-container { padding: 0.75rem; }
+            body { font-size: 16px; }
+            input, button { min-height: 44px; font-size: 16px; }
+            .chip-btn { min-height: 44px; padding: 0.625rem 0.75rem; font-size: 0.95rem; }
+            h1 { font-size: 28px; }
+            h2 { font-size: 16px; }
+            .mb-6 { margin-bottom: 1rem !important; }
+            .mb-8 { margin-bottom: 1.5rem !important; }
+            .p-6 { padding: 1rem; }
+            .p-5 { padding: 1rem; }
+            .gap-3 { gap: 0.5rem !important; }
+            .space-y-8 > * + * { margin-top: 1.5rem !important; }
+        }
+        
+        button { -webkit-appearance: none; appearance: none; }
+        input { -webkit-appearance: none; appearance: none; }
+    </style>
+</head>
+<body class="bg-zinc-950 text-zinc-100 min-h-screen pb-12 md:pb-8">
+    <div class="tail-container p-4 sm:p-4">
+        <!-- Header -->
+        <div class="flex items-center justify-between mb-6 pt-2 md:gap-3">
+            <div class="flex items-center gap-2 md:gap-3 min-w-0">
+                <div class="w-9 h-9 md:w-10 md:h-10 bg-violet-600 rounded-2xl flex items-center justify-center text-white font-bold text-lg md:text-2xl flex-shrink-0">⏱</div>
+                <div class="min-w-0">
+                    <h1 class="text-2xl md:text-3xl font-bold tracking-tight truncate">TimeTrack</h1>
+                    <p class="text-zinc-400 text-xs md:text-sm -mt-1 truncate">job + task required</p>
+                </div>
+            </div>
+            <div class="text-right flex-shrink-0">
+                <div class="text-xs text-zinc-500">TOTAL</div>
+                <div id="total-display" class="text-xl md:text-2xl font-semibold text-emerald-400">0h 0m</div>
+            </div>
+        </div>
+
+        <!-- Current task card -->
+        <div id="current-card" class="bg-zinc-900 rounded-3xl p-5 md:p-6 mb-6 md:mb-8 shadow-xl border border-zinc-800">
+            <div class="flex justify-between items-start mb-4 flex-col md:flex-row md:gap-2">
+                <div class="flex items-center gap-2 mb-3 md:mb-0">
+                    <div id="current-dot" class="w-3 h-3 bg-emerald-500 rounded-full live-dot"></div>
+                    <span id="current-status" class="text-emerald-400 font-medium text-sm">NOW TRACKING</span>
+                </div>
+                <div class="flex gap-2 w-full md:w-auto flex-wrap md:flex-nowrap">
+                    <button id="pause-btn" onclick="pauseCurrentTask()" class="flex-1 md:flex-none text-sm md:text-xs bg-zinc-800 hover:bg-amber-950 text-amber-400 px-3 md:px-4 py-3 md:py-2 rounded-2xl flex items-center justify-center gap-2 hidden min-h-11 md:min-h-9">
+                        <i class="fa-solid fa-pause"></i> <span class="md:hidden">PAUSE</span>
+                    </button>
+                    <button id="resume-btn" onclick="resumeCurrentTask()" class="flex-1 md:flex-none text-sm md:text-xs bg-zinc-800 hover:bg-blue-950 text-blue-400 px-3 md:px-4 py-3 md:py-2 rounded-2xl flex items-center justify-center gap-2 hidden min-h-11 md:min-h-9">
+                        <i class="fa-solid fa-play"></i> <span class="md:hidden">RESUME</span>
+                    </button>
+                    <button onclick="endCurrentTask()" class="flex-1 md:flex-none text-sm md:text-xs bg-zinc-800 hover:bg-red-950 text-red-400 px-3 md:px-4 py-3 md:py-2 rounded-2xl flex items-center justify-center gap-2 min-h-11 md:min-h-9">
+                        <i class="fa-solid fa-stop"></i> <span class="md:hidden">STOP</span>
+                    </button>
+                </div>
+            </div>
+            <div id="current-task-name" class="text-xl md:text-2xl font-semibold mb-1 min-h-[1.5em] break-words">No active task</div>
+            <div id="current-started" class="text-zinc-400 text-xs md:text-sm">—</div>
+            <div id="current-duration" class="text-3xl md:text-4xl font-mono font-bold text-emerald-400 mt-4 md:mt-5">0h 00m</div>
+        </div>
+
+        <!-- Active Jobs -->
+        <div class="mb-5 md:mb-6 bg-zinc-900 rounded-3xl p-4 md:p-5 border border-zinc-800">
+            <div class="flex items-center justify-between mb-3">
+                <h2 class="text-base md:text-lg font-semibold flex items-center gap-2">
+                    <i class="fa-solid fa-briefcase text-violet-400"></i> <span class="truncate">Projects</span>
+                </h2>
+                <button onclick="openAddJobModal()" class="bg-violet-600 hover:bg-violet-700 px-4 rounded-2xl font-medium whitespace-nowrap min-h-9 text-sm">
+                    + Add
+                </button>
+            </div>
+            <div id="jobs-list" class="flex flex-wrap gap-2 min-h-11"></div>
+        </div>
+
+        <!-- Active Tasks -->
+        <div class="mb-6 md:mb-8 bg-zinc-900 rounded-3xl p-4 md:p-5 border border-zinc-800">
+            <div class="flex items-center justify-between mb-3">
+                <h2 class="text-base md:text-lg font-semibold flex items-center gap-2">
+                    <i class="fa-solid fa-list-check text-emerald-400"></i> <span class="truncate">Tasks</span>
+                </h2>
+                <button onclick="openAddTaskModal()" class="bg-emerald-600 hover:bg-emerald-700 px-4 rounded-2xl font-medium whitespace-nowrap min-h-9 text-sm">
+                    + Add
+                </button>
+            </div>
+            <div id="preset-tasks-list" class="flex flex-wrap gap-2 min-h-11"></div>
+        </div>
+
+        <!-- Data Management Buttons -->
+        <div class="mb-6 md:mb-8 flex gap-2">
+            <button onclick="exportCSV()" class="flex-1 bg-zinc-800 hover:bg-zinc-700 py-3 md:py-3 rounded-3xl text-xs md:text-sm font-medium flex items-center justify-center gap-2 min-h-11">
+                <i class="fa-solid fa-download"></i> <span class="hidden sm:inline">CSV</span>
+            </button>
+            <button onclick="backupData()" class="flex-1 bg-zinc-800 hover:bg-zinc-700 py-3 md:py-3 rounded-3xl text-xs md:text-sm font-medium flex items-center justify-center gap-2 min-h-11">
+                <i class="fa-solid fa-shield"></i> <span class="hidden sm:inline">Backup</span>
+            </button>
+            <button onclick="restoreData()" class="flex-1 bg-zinc-800 hover:bg-zinc-700 py-3 md:py-3 rounded-3xl text-xs md:text-sm font-medium flex items-center justify-center gap-2 min-h-11">
+                <i class="fa-solid fa-undo"></i> <span class="hidden sm:inline">Restore</span>
+            </button>
+        </div>
+
+        <!-- Current Selection -->
+        <div id="selection-area" class="hidden mb-6 md:mb-8 bg-amber-950 border border-amber-500/50 rounded-3xl p-4 md:p-5">
+            <div class="flex items-center justify-between mb-3 flex-col md:flex-row gap-2">
+                <span class="text-amber-400 text-xs md:text-sm font-medium flex items-center gap-2">
+                    <i class="fa-solid fa-arrow-right"></i> <span class="truncate">Selected – tap the other to start</span>
+                </span>
+                <button onclick="clearSelection()" class="text-xs text-amber-400 hover:text-red-400 whitespace-nowrap">CLEAR</button>
+            </div>
+            <div class="flex flex-wrap gap-2 md:gap-3">
+                <div id="sel-job-chip" class="hidden bg-zinc-800 border border-violet-500/50 px-3 md:px-4 py-2 md:py-2 rounded-2xl text-xs md:text-sm font-medium min-h-10 md:min-h-auto flex items-center"></div>
+                <div id="sel-task-chip" class="hidden bg-zinc-800 border border-emerald-500/50 px-3 md:px-4 py-2 md:py-2 rounded-2xl text-xs md:text-sm font-medium min-h-10 md:min-h-auto flex items-center"></div>
+            </div>
+        </div>
+
+        <!-- Tabs -->
+        <div class="flex border-b border-zinc-800 mb-5 -mx-4 md:mx-0 px-4 md:px-0">
+            <button onclick="showTab(0)" id="tab-0" class="flex-1 py-4 font-medium border-b-2 border-violet-500 text-violet-400 text-xs md:text-sm min-h-12">HISTORY</button>
+            <button onclick="showTab(1)" id="tab-1" class="flex-1 py-4 font-medium text-zinc-400 text-xs md:text-sm min-h-12">RAW LIST</button>
+            <button onclick="showTab(2)" id="tab-2" class="flex-1 py-4 font-medium text-zinc-400 text-xs md:text-sm min-h-12">STATS</button>
+        </div>
+
+        <!-- History grouped -->
+        <div id="tab-content-0" class="tab-content">
+            <div id="history-list" class="space-y-8"></div>
+        </div>
+
+        <!-- Raw list -->
+        <div id="tab-content-1" class="tab-content hidden">
+            <div id="all-entries-list" class="space-y-3"></div>
+        </div>
+
+        <!-- Statistics -->
+        <div id="tab-content-2" class="tab-content hidden">
+            <div id="stats-content" class="space-y-4"></div>
+        </div>
+
+        <!-- Add Job/Task Modal -->
+        <div id="add-modal-overlay" class="fixed inset-0 bg-black/50 hidden z-40" onclick="closeAddModal()"></div>
+        <div id="add-modal" class="fixed bottom-0 left-0 right-0 bg-zinc-900 rounded-t-3xl border-t border-zinc-800 p-6 z-50 transform translate-y-full transition-transform duration-300 max-w-md mx-auto">
+            <div class="flex items-center justify-between mb-4">
+                <h3 id="modal-title" class="text-lg font-semibold">Add Job</h3>
+                <button onclick="closeAddModal()" class="text-zinc-400 hover:text-zinc-100 text-2xl leading-none">×</button>
+            </div>
+            <input id="modal-input" type="text" placeholder="Enter name" 
+                   class="w-full bg-zinc-800 border border-zinc-700 focus:border-violet-500 rounded-2xl px-4 py-3 text-base outline-none mb-4">
+            <div class="flex gap-2">
+                <button onclick="closeAddModal()" class="flex-1 bg-zinc-800 hover:bg-zinc-700 text-zinc-100 px-4 py-3 rounded-2xl font-medium">
+                    Cancel
+                </button>
+                <button id="modal-submit-btn" onclick="submitAddModal()" class="flex-1 bg-violet-600 hover:bg-violet-700 text-white px-4 py-3 rounded-2xl font-medium">
+                    Add
+                </button>
+            </div>
+        </div>
+
+        <!-- Footer -->
+        <div class="fixed bottom-0 left-0 right-0 bg-zinc-900 border-t border-zinc-800 p-3 md:p-4 sm:p-4">
+            <div class="tail-container flex gap-2 flex-col md:flex-row">
+            </div>
+        </div>
+    </div>
+
+<script>
+    let logs = [];
+    let jobs = [];
+    let presetTasks = [];
+    let selectedJob = '';
+    let selectedTask = '';
+    let durationInterval = null;
+    let isStarting = false;  // ← NEW guard flag
+
+    function loadData() {
+        // 1. Load logs normally
+        logs = JSON.parse(localStorage.getItem('timeTrackerLogs') || '[]');
+
+        // 2. Define your default Jobs
+        const defaultJobs = ['Fisher Pantry', 'General Admin'];
+        jobs = JSON.parse(localStorage.getItem('timeTrackerJobs'));
+        if (!jobs || jobs.length === 0) {
+            jobs = defaultJobs;
+        }
+
+        // 3. Define your default Tasks
+    const defaultTasks = [
+    "Rip 3/4-inch plywood for cabinet boxes",
+    "Rip 1/2-inch plywood drawer bottoms - MAKE 1/2 LARGER",
+    "Rip Baltic birch plywood for drawers",
+    "Cross-cut 3/4-inch plywood for cabinet boxes",
+    "Cross-cut 1/2-inch plywood drawer bottoms - MAKE 1/2 LARGER",
+    "Cross-cut Baltic birch plywood for drawers",
+    "Rip maple hardwood for face frames, leave 1/16 for farrington sanding",
+    "Cross-cut maple hardwood",
+    "Choose Baltic birch drawer tops and faces",
+    "Cut Notches in baltic birch plywood",
+    "Apply any edge banding needed like for adjustable shelves",
+    "Sand Baltic birch plywood edges with farrington disk",
+    "Sand maple hardwood edges with farrington disk",
+    "Sand 3/4-inch plywood with 150-180 grit",
+    "Sand Baltic birch plywood with 150-180 grit",
+    "Sand maple hardwood faces with 150-180 grit",
+    "Sand Baltic birch plywood top edges with 220 to round slightly",
+    "BLADE CHANGE - and final size the drawer bottoms",
+    "Apply first coat of Osmo to 3/4-inch plywood",
+    "-No fan running on wood",
+    "-3-4 ft sq at a time",
+    "-Dab on with scotchbrite (no fan running on wood)",
+    "-Spread with scraper",
+    "-Smooth with scotchbrite",
+    "-Wipe off with rag",
+    "Apply first coat of Osmo to Baltic birch plywood",
+    "* * Flip the ones that need it on the other side",
+    "* * After 8 hours (or over night) Sand lightly all materials with 400",
+    "Apply second coat of Osmo to 3/4-inch plywood",
+    "Apply second coat of Osmo to Baltic birch plywood",
+    "Let cure for at least 2 hrs",
+    "* * Flip the ones that need it on the other side",
+    "Drill pocket holes in 3/4-inch plywood",
+    "Drill pocket holes in maple hardwood",
+    "Cut dominoes in 3/4-inch plywood",
+    "Cut dominoes in Baltic birch plywood",
+    "Assemble maple hardwood face frames",
+    "Clean any glue squeeze out",
+    "Sand joints 150",
+    "Hand sand edges 220",
+    "Screw and assemble 3/4-inch plywood",
+    "Domino assemble 3/4-inch plywood",
+    "Clean any glue squeeze out",
+    "Drill any adjustable shelf holes",
+    "Clamp face frames to cabinet boxes with glue",
+    "Screw or domino face frames to cabinet boxes",
+    "Screw and assemble Baltic birch plywood",
+    "Screw and assemble poplar hardwood sand after dominoes as needed and re-apply osmo as before",
+    "Domino assemble Baltic birch plywood",
+    "Clean any glue squeeze out",
+    "Sand joints 150",
+    "Hand sand edges 220",
+    "Screw on Blum orange clips",
+    "Mark retaining holes with Blum slides",
+    "Drill retaining holes 1/4-inch bit 10mm deep",
+    "Mount slides to cabinet boxes with just 3 screws each side initially, easier if the cabinet is on its side",
+    "Install drawers and check alignment",
+    "Remove slides if the cabinets are getting finished",
+    "Screw holes will help locate slides when reinstalling after finishing",
+    "Reinstall slides after finishing",
+    "Install cabinets on location",
+    "Reinstall drawers", 
+    "Load Van", 
+    "Transport to Tom"]; 
+           presetTasks = JSON.parse(localStorage.getItem('timeTrackerPresetTasks'));
+        if (!presetTasks || presetTasks.length === 0) {
+            presetTasks = defaultTasks;
+        }
+    }
+
+    function saveData() {
+        try {
+            localStorage.setItem('timeTrackerLogs', JSON.stringify(logs));
+            localStorage.setItem('timeTrackerJobs', JSON.stringify(jobs));
+            localStorage.setItem('timeTrackerPresetTasks', JSON.stringify(presetTasks));
+        } catch (e) {
+            console.error('Error saving data:', e);
+            alert('Warning: Could not save data to storage');
+        }
+    }
+
+    function formatDateTime(iso) { return new Date(iso).toLocaleString('en-US', {month:'short', day:'numeric', hour:'numeric', minute:'2-digit'}); }
+    function formatDateHeader(iso) { return new Date(iso).toLocaleDateString('en-US', {weekday:'long', month:'long', day:'numeric', year:'numeric'}); }
+    function formatDuration(ms) {
+        if (!ms || ms < 0) return '0m';
+        const h = Math.floor(ms / 3600000);
+        const m = Math.floor((ms % 3600000) / 60000);
+        return h > 0 ? `${h}h ${m}m` : `${m}m`;
+    }
+    function calculateDuration(start, end = null) { 
+        const duration = (new Date(end || new Date())) - new Date(start);
+        return duration;
+    }
+
+    function updateTotal() {
+        const totalMs = logs.reduce((sum, log) => sum + calculateDuration(log.start, log.end), 0);
+        const h = Math.floor(totalMs / 3600000);
+        const m = Math.floor((totalMs % 3600000) / 60000);
+        document.getElementById('total-display').textContent = `${h}h ${m}m`;
+    }
+
+    function updateCurrent() {
+        const active = logs.find(l => !l.end);
+        const nameEl = document.getElementById('current-task-name');
+        const startedEl = document.getElementById('current-started');
+        const durEl = document.getElementById('current-duration');
+        const dot = document.getElementById('current-dot');
+        const pauseBtn = document.getElementById('pause-btn');
+        const resumeBtn = document.getElementById('resume-btn');
+        const statusEl = document.getElementById('current-status');
+
+        if (active) {
+            nameEl.textContent = active.display;
+            startedEl.textContent = `since ${formatDateTime(active.start)}`;
+            document.getElementById('current-card').classList.add('border-emerald-500/30');
+            dot.classList.remove('hidden');
+            
+            if (active.paused) {
+                statusEl.textContent = 'PAUSED';
+                statusEl.classList.remove('text-emerald-400');
+                statusEl.classList.add('text-amber-400');
+                pauseBtn.classList.add('hidden');
+                resumeBtn.classList.remove('hidden');
+            } else {
+                statusEl.textContent = 'NOW TRACKING';
+                statusEl.classList.remove('text-amber-400');
+                statusEl.classList.add('text-emerald-400');
+                pauseBtn.classList.remove('hidden');
+                resumeBtn.classList.add('hidden');
+            }
+            
+            if (durationInterval) clearInterval(durationInterval);
+            durationInterval = setInterval(() => durEl.textContent = formatDuration(calculateDuration(active.start)), 1000);
+            durEl.textContent = formatDuration(calculateDuration(active.start));
+        } else {
+            nameEl.textContent = 'No active task';
+            startedEl.textContent = '—';
+            durEl.textContent = '0h 00m';
+            document.getElementById('current-card').classList.remove('border-emerald-500/30');
+            dot.classList.add('hidden');
+            pauseBtn.classList.add('hidden');
+            resumeBtn.classList.add('hidden');
+            statusEl.textContent = 'NOW TRACKING';
+            statusEl.classList.remove('text-amber-400');
+            statusEl.classList.add('text-emerald-400');
+            if (durationInterval) clearInterval(durationInterval);
+        }
+    }
+
+    function renderChips(listId, items, clickFn, removeFn, color = 'violet') {
+        const container = document.getElementById(listId);
+        container.innerHTML = '';
+        items.forEach((item, i) => {
+            const btn = document.createElement('button');
+            const isSelected = (listId === 'jobs-list' && item === selectedJob) || (listId === 'preset-tasks-list' && item === selectedTask);
+            btn.className = `chip-btn ${isSelected ? 'selected' : ''} bg-zinc-800 hover:bg-${color}-900 border border-zinc-700 px-3 md:px-4 py-3 md:py-2.5 rounded-2xl text-sm md:text-sm font-medium flex items-center gap-2 group min-h-11 md:min-h-9`;
+            btn.innerHTML = `
+                <span class="flex-1 text-left">${item}</span>
+                <span onclick="event.stopPropagation(); ${removeFn}(${i});" 
+                      class="text-zinc-500 hover:text-red-400 opacity-100 md:opacity-0 md:group-hover:opacity-100 transition-opacity flex-shrink-0 cursor-pointer">×</span>
+            `;
+            btn.onclick = () => clickFn(item);
+            container.appendChild(btn);
+        });
+    }
+
+    function addJob() {
+        const input = document.getElementById('job-input');
+        const val = input.value.trim();
+        if (!val || jobs.includes(val)) return;
+        jobs.push(val);
+        saveData();
+        renderJobs();
+        input.value = '';
+    input.focus(); // Keep the cursor in the box
+    }
+
+    function removeJob(i) {
+        if (!confirm(`Remove job "${jobs[i]}"?`)) return;
+        if (jobs[i] === selectedJob) selectedJob = '';
+        jobs.splice(i, 1);
+        saveData();
+        renderJobs();
+        updateSelection();
+    }
+
+    function renderJobs() { renderChips('jobs-list', jobs, selectJob, 'removeJob', 'violet'); }
+
+    function addPresetTask() {
+        const input = document.getElementById('task-preset-input');
+        const val = input.value.trim();
+        if (!val || presetTasks.includes(val)) return;
+        presetTasks.push(val);
+        saveData();
+        renderPresetTasks();
+        input.value = '';
+        input.focus(); // Keep the cursor in the box
+    }
+
+    function removePresetTask(i) {
+        if (!confirm(`Remove task "${presetTasks[i]}"?`)) return;
+        if (presetTasks[i] === selectedTask) selectedTask = '';
+        presetTasks.splice(i, 1);
+        saveData();
+        renderPresetTasks();
+        updateSelection();
+    }
+
+    function renderPresetTasks() { renderChips('preset-tasks-list', presetTasks, selectTask, 'removePresetTask', 'emerald'); }
+
+    function selectJob(job) {
+        selectedJob = job;
+        renderJobs();
+        renderPresetTasks();
+        updateSelection();
+    }
+
+    function selectTask(task) {
+        selectedTask = task;
+        renderJobs();
+        renderPresetTasks();
+        updateSelection();
+    }
+
+    function updateSelection() {
+        const area = document.getElementById('selection-area');
+        const jobChip = document.getElementById('sel-job-chip');
+        const taskChip = document.getElementById('sel-task-chip');
+
+        // 1. Update visibility of selection area
+        if (!selectedJob && !selectedTask) {
+            area.classList.add('hidden');
+        } else {
+            area.classList.remove('hidden');
+            jobChip.classList.toggle('hidden', !selectedJob);
+            jobChip.textContent = `Job: ${selectedJob}`;
+            taskChip.classList.toggle('hidden', !selectedTask);
+            taskChip.textContent = `Task: ${selectedTask}`;
+        }
+
+        // 2. Only attempt to start if BOTH are present and we aren't currently waiting on a prompt
+        if (selectedJob && selectedTask && !isStarting) {
+            isStarting = true; // Set guard immediately
+            
+            // Use setTimeout to ensure the UI updates before the browser blocks for the prompt
+            setTimeout(() => {
+                const base = `${selectedJob} – ${selectedTask}`;
+                const extra = prompt(`Additional details for "${base}"?\n(leave blank if none)`);
+
+                if (extra !== null) {
+                    const details = extra.trim();
+                    const display = details ? `${base} (${details})` : base;
+                    startTracking(selectedJob, selectedTask, display, details);
+                }
+
+                // Reset state
+                selectedJob = '';
+                selectedTask = '';
+                isStarting = false;
+                
+                // Refresh everything
+                renderJobs();
+                renderPresetTasks();
+                updateSelection();
+                updateUI();
+            }, 50);
+        }
+    }
+    
+    function clearSelection() {
+        selectedJob = '';
+        selectedTask = '';
+        renderJobs();
+        renderPresetTasks();
+        updateSelection();
+    }
+
+    function startTracking(job, task, display, details = '') {
+        const now = new Date().toISOString();
+        const openIdx = logs.findIndex(l => !l.end);
+        if (openIdx !== -1) logs[openIdx].end = now;
+
+        logs.push({
+            id: Date.now(),
+            job,
+            task,
+            details,
+            display,
+            start: now,
+            end: null
+        });
+
+        saveData();
+        updateUI();
+    }
+
+    function endCurrentTask() {
+        const idx = logs.findIndex(l => !l.end);
+        if (idx === -1) return;
+        logs[idx].end = new Date().toISOString();
+        delete logs[idx].paused;
+        delete logs[idx].pausedTime;
+        saveData();
+        updateUI();
+    }
+
+    function pauseCurrentTask() {
+        const idx = logs.findIndex(l => !l.end);
+        if (idx === -1) return;
+        logs[idx].paused = true;
+        logs[idx].pausedTime = logs[idx].pausedTime || 0;
+        logs[idx].pausedAt = new Date().toISOString();
+        saveData();
+        updateUI();
+    }
+
+    function resumeCurrentTask() {
+        const idx = logs.findIndex(l => !l.end);
+        if (idx === -1 || !logs[idx].paused) return;
+        if (logs[idx].pausedAt) {
+            logs[idx].pausedTime += new Date() - new Date(logs[idx].pausedAt);
+            delete logs[idx].pausedAt;
+        }
+        logs[idx].paused = false;
+        saveData();
+        updateUI();
+    }
+
+    function clearHistory() {
+        if (!confirm('Delete all time entries? Your jobs and tasks will remain.')) return;
+    
+        // Clear only the logs
+        logs = [];
+        try {
+            localStorage.removeItem('timeTrackerLogs');
+        } catch (e) {
+            console.error('Error clearing logs:', e);
+        }
+        
+        // Refresh the UI
+        updateUI();
+    }    
+
+    function renderHistory() {
+        const container = document.getElementById('history-list');
+        container.innerHTML = ''; 
+
+        if (logs.length > 0) {
+            // 1. Create the button element
+            const btn = document.createElement('button');
+            btn.innerHTML = '<i class="fa-solid fa-trash"></i> Clear History';
+            btn.className = 'text-xs text-red-400 hover:text-red-300 px-3 py-1 bg-zinc-900 border border-zinc-800 rounded-xl transition-all';
+            btn.type = 'button';
+            
+            // 2. Attach the click event properly
+            btn.addEventListener('click', (e) => {
+                e.preventDefault();
+                clearHistory();
+            });
+            
+            // 3. Add to a wrapper and then the container
+            const btnWrapper = document.createElement('div');
+            btnWrapper.className = 'flex justify-end mb-4';
+            btnWrapper.appendChild(btn);
+            container.appendChild(btnWrapper);
+        }
+        
+        // Now, let's render the entries as you normally would
+        const sorted = [...logs].sort((a,b) => new Date(b.start) - new Date(a.start));
+        let lastDate = '';
+        sorted.forEach(log => {
+            const date = formatDateHeader(log.start);
+            if (date !== lastDate) {
+                const dateEl = document.createElement('div');
+                dateEl.className = 'text-xs uppercase tracking-widest text-zinc-500 font-medium mt-6 mb-3';
+                dateEl.textContent = date;
+                container.appendChild(dateEl);
+                lastDate = date;
+            }
+            const entry = document.createElement('div');
+            entry.className = 'history-entry bg-zinc-900 border border-zinc-800 rounded-3xl p-5 flex justify-between items-center';
+            const dur = formatDuration(calculateDuration(log.start, log.end));
+            
+            const contentDiv = document.createElement('div');
+            contentDiv.className = 'flex-1 min-w-0';
+            const nameDiv = document.createElement('div');
+            nameDiv.className = 'font-medium text-lg truncate';
+            nameDiv.textContent = log.display;
+            const timeDiv = document.createElement('div');
+            timeDiv.className = 'text-zinc-400 text-sm mt-1';
+            timeDiv.appendChild(document.createTextNode(formatDateTime(log.start) + ' → '));
+            if (log.end) {
+                timeDiv.appendChild(document.createTextNode(formatDateTime(log.end)));
+            } else {
+                const ongoingSpan = document.createElement('span');
+                ongoingSpan.className = 'text-emerald-400';
+                ongoingSpan.textContent = 'ongoing';
+                timeDiv.appendChild(ongoingSpan);
+            }
+            contentDiv.appendChild(nameDiv);
+            contentDiv.appendChild(timeDiv);
+            
+            const rightDiv = document.createElement('div');
+            rightDiv.className = 'text-right';
+            const durDiv = document.createElement('div');
+            durDiv.className = 'font-mono font-bold text-xl text-emerald-400';
+            durDiv.textContent = dur;
+            const btnContainer = document.createElement('div');
+            btnContainer.className = 'mt-2 flex gap-2 justify-end';
+            const editBtn = document.createElement('button');
+            editBtn.className = 'text-blue-400 hover:text-blue-300 text-xs';
+            editBtn.style.fontSize = '12px';
+            editBtn.innerHTML = '<i class="fa-solid fa-edit"></i>';
+            editBtn.onclick = (e) => { editEntry(log.id); e.stopPropagation(); };
+            const delBtn = document.createElement('button');
+            delBtn.className = 'text-red-400 hover:text-red-300 text-xs';
+            delBtn.innerHTML = '<i class="fa-solid fa-trash-can"></i>';
+            delBtn.onclick = (e) => { deleteEntry(log.id); e.stopPropagation(); };
+            btnContainer.appendChild(editBtn);
+            btnContainer.appendChild(delBtn);
+            rightDiv.appendChild(durDiv);
+            rightDiv.appendChild(btnContainer);
+            
+            entry.appendChild(contentDiv);
+            entry.appendChild(rightDiv);
+            container.appendChild(entry);
+        });
+    }
+
+
+    function renderAll() {
+        const container = document.getElementById('all-entries-list');
+        container.innerHTML = '';
+        [...logs].sort((a,b) => new Date(b.start) - new Date(a.start)).forEach(log => {
+            const div = document.createElement('div');
+            div.className = 'bg-zinc-900 border border-zinc-800 rounded-3xl p-4 flex justify-between items-center text-sm';
+            const dur = formatDuration(calculateDuration(log.start, log.end));
+            
+            const contentDiv = document.createElement('div');
+            const displayDiv = document.createElement('div');
+            displayDiv.className = 'font-medium';
+            displayDiv.textContent = log.display;
+            const timeDiv = document.createElement('div');
+            timeDiv.className = 'text-zinc-400';
+            timeDiv.appendChild(document.createTextNode(formatDateTime(log.start) + ' → '));
+            if (log.end) {
+                timeDiv.appendChild(document.createTextNode(formatDateTime(log.end)));
+            } else {
+                const ongoingSpan = document.createElement('span');
+                ongoingSpan.className = 'text-emerald-400';
+                ongoingSpan.textContent = 'ongoing';
+                timeDiv.appendChild(ongoingSpan);
+            }
+            contentDiv.appendChild(displayDiv);
+            contentDiv.appendChild(timeDiv);
+            
+            const rightDiv = document.createElement('div');
+            rightDiv.className = 'text-right';
+            const durDiv = document.createElement('div');
+            durDiv.className = 'font-mono text-emerald-400';
+            durDiv.textContent = dur;
+            const delBtn = document.createElement('button');
+            delBtn.className = 'text-red-400 text-xs mt-1';
+            delBtn.onclick = () => { deleteEntry(log.id); event.stopPropagation(); };
+            delBtn.textContent = 'DELETE';
+            rightDiv.appendChild(durDiv);
+            rightDiv.appendChild(delBtn);
+            
+            div.appendChild(contentDiv);
+            div.appendChild(rightDiv);
+            container.appendChild(div);
+        });
+    }
+
+    function deleteEntry(id) {
+        if (!confirm('Delete entry?')) return;
+        logs = logs.filter(l => l.id !== id);
+        saveData();
+        updateUI();
+    }
+
+    function exportCSV() {
+        if (!logs.length) return alert("No data.");
+        let csv = "Date,Start Time,Job,Task,Details,Full Description,End Time,Duration (minutes)\n";
+        logs.sort((a,b) => new Date(a.start) - new Date(b.start)).forEach(log => {
+            const s = new Date(log.start);
+            const e = log.end ? new Date(log.end) : null;
+            const durMin = Math.round(calculateDuration(log.start, log.end) / 60000);
+            csv += `"${s.toLocaleDateString()}","${s.toLocaleTimeString([],{hour12:false,hour:'2-digit',minute:'2-digit'})}","${(log.job || '').replace(/"/g,'""')}","${(log.task || '').replace(/"/g,'""')}","${(log.details || '').replace(/"/g,'""')}","${(log.display || '').replace(/"/g,'""')}","${e ? e.toLocaleTimeString([],{hour12:false,hour:'2-digit',minute:'2-digit'}) : 'ongoing'}",${durMin}\n`;
+        });
+        const blob = new Blob([csv], {type: 'text/csv'});
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url; a.download = `timetrack-${new Date().toISOString().slice(0,10)}.csv`;
+        a.click(); URL.revokeObjectURL(url);
+    }
+
+function clearAllData() {
+    if (!confirm('Delete ALL logged time entries? Your jobs and task lists will be kept.')) return;
+    
+    // Clear only the logs
+    logs = [];
+    localStorage.removeItem('timeTrackerLogs');
+    
+    // Reset selection state
+    selectedJob = ''; 
+    selectedTask = '';
+    
+    updateUI();
+}
+
+    let currentModalMode = null; // 'job' or 'task'
+
+    function openAddJobModal() {
+        currentModalMode = 'job';
+        document.getElementById('modal-title').textContent = 'Add Job';
+        document.getElementById('modal-input').placeholder = 'New job (e.g. Smith Cabinets)';
+        document.getElementById('modal-submit-btn').textContent = 'Add Job';
+        document.getElementById('modal-submit-btn').className = 'flex-1 bg-violet-600 hover:bg-violet-700 text-white px-4 py-3 rounded-2xl font-medium';
+        showAddModal();
+    }
+
+    function openAddTaskModal() {
+        currentModalMode = 'task';
+        document.getElementById('modal-title').textContent = 'Add Task';
+        document.getElementById('modal-input').placeholder = 'New task (e.g. Sanding, Drawing)';
+        document.getElementById('modal-submit-btn').textContent = 'Add Task';
+        document.getElementById('modal-submit-btn').className = 'flex-1 bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-3 rounded-2xl font-medium';
+        showAddModal();
+    }
+
+    function showAddModal() {
+        const overlay = document.getElementById('add-modal-overlay');
+        const modal = document.getElementById('add-modal');
+        overlay.classList.remove('hidden');
+        setTimeout(() => {
+            modal.classList.remove('translate-y-full');
+        }, 10);
+        document.getElementById('modal-input').focus();
+        document.getElementById('modal-input').value = '';
+    }
+
+    function closeAddModal() {
+        const overlay = document.getElementById('add-modal-overlay');
+        const modal = document.getElementById('add-modal');
+        modal.classList.add('translate-y-full');
+        setTimeout(() => {
+            overlay.classList.add('hidden');
+            currentModalMode = null;
+        }, 300);
+    }
+
+    function submitAddModal() {
+        const input = document.getElementById('modal-input');
+        const val = input.value.trim();
+        
+        if (!val) return;
+
+        if (currentModalMode === 'job') {
+            if (jobs.includes(val)) {
+                alert('Job already exists');
+                return;
+            }
+            jobs.push(val);
+            saveData();
+            renderJobs();
+        } else if (currentModalMode === 'task') {
+            if (presetTasks.includes(val)) {
+                alert('Task already exists');
+                return;
+            }
+            presetTasks.push(val);
+            saveData();
+            renderPresetTasks();
+        }
+
+        closeAddModal();
+    }
+
+    // Update addJob and addPresetTask functions to use modal instead (keep for backward compatibility)
+    function addJob() {
+        openAddJobModal();
+    }
+
+    function addPresetTask() {
+        openAddTaskModal();
+    }
+
+    function updateUI() {
+        updateTotal();
+        updateCurrent();
+        renderJobs();
+        renderPresetTasks();
+        renderHistory();
+        renderAll();
+    }
+
+    function showTab(tabNum) {
+        document.querySelectorAll('.tab-content').forEach(el => el.classList.add('hidden'));
+        document.getElementById(`tab-content-${tabNum}`).classList.remove('hidden');
+        document.querySelectorAll('#tab-0, #tab-1, #tab-2').forEach((el, i) => {
+            el.classList.toggle('border-b-2', i === tabNum);
+            el.classList.toggle('border-violet-500', i === tabNum);
+            el.classList.toggle('text-violet-400', i === tabNum);
+            el.classList.toggle('text-zinc-400', i !== tabNum);
+        });
+        if (tabNum === 2) renderStats();
+    }
+
+    function renderStats() {
+        const container = document.getElementById('stats-content');
+        container.innerHTML = '';
+
+        if (logs.length === 0) {
+            container.innerHTML = '<div class="text-zinc-400 text-center py-8">No data yet</div>';
+            return;
+        }
+
+        const jobStats = {};
+        const taskStats = {};
+
+        logs.forEach(log => {
+            if (!jobStats[log.job]) jobStats[log.job] = 0;
+            if (!taskStats[log.task]) taskStats[log.task] = 0;
+            jobStats[log.job] += calculateDuration(log.start, log.end);
+            taskStats[log.task] += calculateDuration(log.start, log.end);
+        });
+
+        // Jobs section
+        const jobsDiv = document.createElement('div');
+        jobsDiv.className = 'bg-zinc-900 rounded-3xl p-5 border border-zinc-800';
+        jobsDiv.innerHTML = '<h3 class="text-lg font-semibold mb-4 text-violet-400">Time by Job</h3>';
+        const jobsList = document.createElement('div');
+        jobsList.className = 'space-y-2';
+        Object.entries(jobStats).sort((a,b) => b[1] - a[1]).forEach(([job, ms]) => {
+            const item = document.createElement('div');
+            item.className = 'flex justify-between items-center bg-zinc-800 p-3 rounded-2xl';
+            item.innerHTML = `<span class="font-medium">${job}</span><span class="text-emerald-400 font-mono">${formatDuration(ms)}</span>`;
+            jobsList.appendChild(item);
+        });
+        jobsDiv.appendChild(jobsList);
+        container.appendChild(jobsDiv);
+
+        // Tasks section
+        const tasksDiv = document.createElement('div');
+        tasksDiv.className = 'bg-zinc-900 rounded-3xl p-5 border border-zinc-800';
+        tasksDiv.innerHTML = '<h3 class="text-lg font-semibold mb-4 text-emerald-400">Time by Task</h3>';
+        const tasksList = document.createElement('div');
+        tasksList.className = 'space-y-2';
+        Object.entries(taskStats).sort((a,b) => b[1] - a[1]).forEach(([task, ms]) => {
+            const item = document.createElement('div');
+            item.className = 'flex justify-between items-center bg-zinc-800 p-3 rounded-2xl';
+            item.innerHTML = `<span class="font-medium">${task}</span><span class="text-emerald-400 font-mono">${formatDuration(ms)}</span>`;
+            tasksList.appendChild(item);
+        });
+        tasksDiv.appendChild(tasksList);
+        container.appendChild(tasksDiv);
+    }
+
+    function backupData() {
+        const backup = {
+            logs,
+            jobs,
+            presetTasks,
+            timestamp: new Date().toISOString()
+        };
+        const blob = new Blob([JSON.stringify(backup, null, 2)], {type: 'application/json'});
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `timetrack-backup-${new Date().toISOString().slice(0,10)}.json`;
+        a.click();
+        URL.revokeObjectURL(url);
+    }
+
+    function restoreData() {
+        const input = document.createElement('input');
+        input.type = 'file';
+        input.accept = '.json';
+        input.onchange = (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (event) => {
+                try {
+                    const backup = JSON.parse(event.target.result);
+                    if (!backup.logs || !backup.jobs || !backup.presetTasks) {
+                        alert('Invalid backup file format');
+                        return;
+                    }
+                    if (!confirm(`Restore backup from ${new Date(backup.timestamp).toLocaleString()}? This will overwrite current data.`)) return;
+                    logs = backup.logs;
+                    jobs = backup.jobs;
+                    presetTasks = backup.presetTasks;
+                    saveData();
+                    updateUI();
+                    alert('Data restored successfully!');
+                } catch (err) {
+                    alert('Error reading backup file: ' + err.message);
+                }
+            };
+            reader.readAsText(file);
+        };
+        input.click();
+    }
+
+    function editEntry(id) {
+        const entry = logs.find(l => l.id === id);
+        if (!entry) return;
+        const newDisplay = prompt('Edit display name:', entry.display);
+        if (newDisplay !== null && newDisplay.trim()) {
+            entry.display = newDisplay.trim();
+            saveData();
+            updateUI();
+        }
+    }
+
+    // Keyboard shortcuts
+    document.addEventListener('keydown', (e) => {
+        if (e.ctrlKey || e.metaKey) {
+            if (e.key === 'j') {
+                e.preventDefault();
+                openAddJobModal();
+            } else if (e.key === 't') {
+                e.preventDefault();
+                openAddTaskModal();
+            } else if (e.key === 's') {
+                e.preventDefault();
+                const active = logs.find(l => !l.end);
+                if (active) endCurrentTask();
+            }
+        }
+        // Allow Enter key to submit modal
+        if (e.key === 'Enter' && currentModalMode !== null) {
+            e.preventDefault();
+            submitAddModal();
+        }
+        // Allow Escape to close modal
+        if (e.key === 'Escape' && currentModalMode !== null) {
+            e.preventDefault();
+            closeAddModal();
+        }
+    });
+
+    // Initialize the app on page load
+    loadData();
+    updateUI();
+</script>
+<p id="debug-timestamp" style="font-size: 10px; color: #888; text-align: center; margin-top: 20px; font-family: sans-serif;">
+  Checking version...
+</p>
+</body>
+</html>

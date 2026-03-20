@@ -1,0 +1,484 @@
+<!-- //I want to make a time tracker. I want to be able to access it from my phone. I want to click a button type in or speak what task I am starting and then maybe save it along with the current time of the phone.. The next time I click the button I want the program to make an entry with whatever I type in as the project I’m working on and the current phone time. I would like all of these start times to be saved kind of like a list that has the date the time and the task? -->
+ 
+
+
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Simple Time Tracker</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+        body { font-family: 'Inter', system-ui, sans-serif; }
+        .tail-container { max-width: 28rem; margin-left: auto; margin-right: auto; }
+        .history-entry { transition: all 0.2s ease; }
+        .history-entry:hover { transform: translateX(4px); }
+        .live-dot { animation: pulse 2s infinite; }
+    </style>
+</head>
+<body class="bg-zinc-950 text-zinc-100 min-h-screen pb-20">
+    <div class="tail-container p-4">
+        <!-- Header -->
+        <div class="flex items-center justify-between mb-6 pt-2">
+            <div class="flex items-center gap-3">
+                <div class="w-9 h-9 bg-violet-600 rounded-2xl flex items-center justify-center text-white font-bold text-2xl">⏱</div>
+                <div>
+                    <h1 class="text-3xl font-bold tracking-tight">TimeTrack</h1>
+                    <p class="text-zinc-400 text-sm -mt-1">simple &amp; private</p>
+                </div>
+            </div>
+            <div id="total-time" class="text-right">
+                <div class="text-xs text-zinc-500">TOTAL TRACKED</div>
+                <div id="total-display" class="text-2xl font-semibold text-emerald-400">0h 0m</div>
+            </div>
+        </div>
+
+        <!-- Current task card -->
+        <div id="current-card" class="bg-zinc-900 rounded-3xl p-5 mb-8 shadow-xl border border-zinc-800">
+            <div class="flex justify-between items-start mb-4">
+                <div class="flex items-center gap-2">
+                    <div id="current-dot" class="w-3 h-3 bg-emerald-500 rounded-full live-dot"></div>
+                    <span class="text-emerald-400 font-medium text-sm">NOW TRACKING</span>
+                </div>
+                <button onclick="endCurrentTask()" 
+                        class="text-xs bg-zinc-800 hover:bg-red-950 text-red-400 px-3 py-1 rounded-2xl flex items-center gap-1 transition-colors">
+                    <i class="fa-solid fa-stop"></i> STOP
+                </button>
+            </div>
+            
+            <div id="current-task-name" class="text-2xl font-semibold mb-1 min-h-[1.5em]">No active task</div>
+            <div id="current-started" class="text-zinc-400 text-sm">—</div>
+            <div id="current-duration" class="text-4xl font-mono font-bold text-emerald-400 mt-6">0h 00m</div>
+        </div>
+
+        <!-- Start new task -->
+        <div class="mb-8">
+            <div class="flex gap-2">
+                <div class="flex-1 relative">
+                    <input id="task-input" 
+                           type="text"
+                           class="w-full bg-zinc-900 border border-zinc-700 focus:border-violet-500 rounded-3xl px-6 py-5 text-lg placeholder-zinc-500 outline-none"
+                           placeholder="What are you working on?">
+                    <button onclick="startVoiceInput()" 
+                            class="absolute right-4 top-1/2 -translate-y-1/2 w-11 h-11 bg-zinc-800 hover:bg-violet-600 rounded-2xl flex items-center justify-center text-2xl transition-colors">
+                        🎤
+                    </button>
+                </div>
+                <button onclick="startNewTask()"
+                        class="bg-violet-600 hover:bg-violet-700 w-20 h-20 rounded-3xl flex items-center justify-center text-3xl shadow-lg shadow-violet-900/50 active:scale-95 transition-all">
+                    <i class="fa-solid fa-play"></i>
+                </button>
+            </div>
+            <p class="text-center text-zinc-500 text-xs mt-3">Tap mic to speak • Tap play to start</p>
+        </div>
+
+        <!-- Tabs -->
+        <div class="flex border-b border-zinc-800 mb-4">
+            <button onclick="showTab(0)" id="tab-0"
+                    class="flex-1 py-4 text-center font-medium border-b-2 border-violet-500 text-violet-400">HISTORY</button>
+            <button onclick="showTab(1)" id="tab-1"
+                    class="flex-1 py-4 text-center font-medium text-zinc-400">ALL ENTRIES</button>
+        </div>
+
+        <!-- History view (grouped by day) -->
+        <div id="tab-content-0" class="tab-content">
+            <div id="history-list" class="space-y-8"></div>
+        </div>
+
+        <!-- All entries raw list (for completeness) -->
+        <div id="tab-content-1" class="tab-content hidden">
+            <div id="all-entries-list" class="space-y-3"></div>
+        </div>
+
+        <!-- Footer actions -->
+        <div class="fixed bottom-0 left-0 right-0 bg-zinc-900 border-t border-zinc-800 p-4">
+            <div class="tail-container flex gap-3">
+                <button onclick="exportCSV()" 
+                        class="flex-1 bg-zinc-800 hover:bg-zinc-700 py-4 rounded-3xl text-sm font-medium flex items-center justify-center gap-2">
+                    <i class="fa-solid fa-download"></i> Export CSV
+                </button>
+                <button onclick="clearAllData()" 
+                        class="flex-1 bg-zinc-800 hover:bg-red-950 py-4 rounded-3xl text-sm font-medium text-red-400 flex items-center justify-center gap-2">
+                    <i class="fa-solid fa-trash"></i> Clear All
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Tailwind script already loaded
+        let logs = []
+        let recognition = null
+        let durationInterval = null
+        let currentTab = 0
+
+        // Load from localStorage
+        function loadLogs() {
+            const saved = localStorage.getItem('timeTrackerLogs')
+            if (saved) {
+                logs = JSON.parse(saved)
+            } else {
+                logs = []
+            }
+            // Ensure only one open entry
+            const openOnes = logs.filter(l => !l.end)
+            if (openOnes.length > 1) {
+                // keep the newest one open, close others
+                logs.sort((a, b) => new Date(b.start) - new Date(a.start))
+                for (let i = 1; i < logs.length; i++) {
+                    if (!logs[i].end) logs[i].end = logs[0].start
+                }
+            }
+        }
+
+        function saveLogs() {
+            localStorage.setItem('timeTrackerLogs', JSON.stringify(logs))
+        }
+
+        function formatDateTime(iso) {
+            const d = new Date(iso)
+            return d.toLocaleString('en-US', {
+                month: 'short',
+                day: 'numeric',
+                hour: 'numeric',
+                minute: '2-digit'
+            })
+        }
+
+        function formatDateHeader(iso) {
+            const d = new Date(iso)
+            return d.toLocaleDateString('en-US', {
+                weekday: 'long',
+                month: 'long',
+                day: 'numeric',
+                year: 'numeric'
+            })
+        }
+
+        function formatDuration(ms) {
+            if (!ms || ms < 0) return '0m'
+            const hours = Math.floor(ms / 3600000)
+            const minutes = Math.floor((ms % 3600000) / 60000)
+            if (hours > 0) return `${hours}h ${minutes}m`
+            return `${minutes}m`
+        }
+
+        function calculateDuration(startIso, endIso) {
+            const start = new Date(startIso)
+            const end = endIso ? new Date(endIso) : new Date()
+            return end - start
+        }
+
+        function getTotalTracked() {
+            let total = 0
+            logs.forEach(log => {
+                total += calculateDuration(log.start, log.end)
+            })
+            return total
+        }
+
+        function updateTotalDisplay() {
+            const totalMs = getTotalTracked()
+            const hours = Math.floor(totalMs / 3600000)
+            const minutes = Math.floor((totalMs % 3600000) / 60000)
+            document.getElementById('total-display').textContent = `${hours}h ${minutes}m`
+        }
+
+        function updateCurrentTask() {
+            const openLog = logs.find(l => !l.end)
+            const card = document.getElementById('current-card')
+            const nameEl = document.getElementById('current-task-name')
+            const startedEl = document.getElementById('current-started')
+            const durationEl = document.getElementById('current-duration')
+            const dot = document.getElementById('current-dot')
+
+            if (openLog) {
+                nameEl.textContent = openLog.task
+                startedEl.textContent = `since ${formatDateTime(openLog.start)}`
+                card.classList.add('border-emerald-500/30')
+                dot.classList.remove('hidden')
+                
+                // Live duration
+                if (durationInterval) clearInterval(durationInterval)
+                durationInterval = setInterval(() => {
+                    const ms = calculateDuration(openLog.start, null)
+                    durationEl.textContent = formatDuration(ms)
+                }, 30000) // update every 30 seconds
+                // initial
+                durationEl.textContent = formatDuration(calculateDuration(openLog.start, null))
+            } else {
+                nameEl.textContent = 'No active task'
+                startedEl.textContent = 'Ready to start?'
+                durationEl.textContent = '0h 00m'
+                card.classList.remove('border-emerald-500/30')
+                dot.classList.add('hidden')
+                if (durationInterval) {
+                    clearInterval(durationInterval)
+                    durationInterval = null
+                }
+            }
+        }
+
+        function renderHistory() {
+            const container = document.getElementById('history-list')
+            container.innerHTML = ''
+
+            if (logs.length === 0) {
+                container.innerHTML = `
+                    <div class="text-center py-12 text-zinc-500">
+                        <div class="text-6xl mb-4">⏱</div>
+                        <p class="text-lg">No entries yet</p>
+                        <p class="text-sm">Start your first task above</p>
+                    </div>
+                `
+                return
+            }
+
+            // Sort newest first for display
+            const sorted = [...logs].sort((a, b) => new Date(b.start) - new Date(a.start))
+
+            let lastDate = ''
+            sorted.forEach(log => {
+                const thisDate = formatDateHeader(log.start)
+                
+                if (thisDate !== lastDate) {
+                    const header = document.createElement('div')
+                    header.className = 'text-xs uppercase tracking-widest text-zinc-500 font-medium mt-6 mb-3 first:mt-0'
+                    header.textContent = thisDate
+                    container.appendChild(header)
+                    lastDate = thisDate
+                }
+
+                const entry = document.createElement('div')
+                entry.className = `history-entry bg-zinc-900 border border-zinc-800 rounded-3xl p-5 flex justify-between items-center`
+                
+                const endTime = log.end ? formatDateTime(log.end) : 'ongoing'
+                const duration = formatDuration(calculateDuration(log.start, log.end))
+                
+                entry.innerHTML = `
+                    <div class="flex-1 min-w-0">
+                        <div class="font-medium text-lg truncate">${log.task}</div>
+                        <div class="text-zinc-400 text-sm mt-1">
+                            ${formatDateTime(log.start)} → ${endTime}
+                        </div>
+                    </div>
+                    <div class="text-right">
+                        <div class="font-mono font-bold text-xl text-emerald-400">${duration}</div>
+                        <button onclick="deleteEntry(${log.id}); event.stopImmediatePropagation()" 
+                                class="mt-2 text-zinc-500 hover:text-red-400 text-xl">
+                            <i class="fa-solid fa-trash"></i>
+                        </button>
+                    </div>
+                `
+                container.appendChild(entry)
+            })
+        }
+
+        function renderAllEntries() {
+            const container = document.getElementById('all-entries-list')
+            container.innerHTML = ''
+
+            const sorted = [...logs].sort((a, b) => new Date(b.start) - new Date(a.start))
+
+            sorted.forEach(log => {
+                const div = document.createElement('div')
+                div.className = 'bg-zinc-900 border border-zinc-800 rounded-3xl p-4 flex justify-between items-center text-sm'
+                const duration = formatDuration(calculateDuration(log.start, log.end))
+                const endStr = log.end ? formatDateTime(log.end) : '<span class="text-emerald-400">ongoing</span>'
+                
+                div.innerHTML = `
+                    <div>
+                        <div class="font-medium">${log.task}</div>
+                        <div class="text-zinc-400">${formatDateTime(log.start)} → ${endStr}</div>
+                    </div>
+                    <div class="text-right">
+                        <div class="font-mono text-emerald-400">${duration}</div>
+                        <button onclick="deleteEntry(${log.id}); event.stopImmediatePropagation()" 
+                                class="text-red-400 mt-1 text-xs">DELETE</button>
+                    </div>
+                `
+                container.appendChild(div)
+            })
+        }
+
+        function updateUI() {
+            updateCurrentTask()
+            updateTotalDisplay()
+            renderHistory()
+            renderAllEntries()
+        }
+
+        function startNewTask() {
+            const input = document.getElementById('task-input')
+            let taskName = input.value.trim()
+            
+            if (!taskName) {
+                taskName = prompt("What are you working on right now?")
+                if (!taskName || !taskName.trim()) return
+                taskName = taskName.trim()
+            }
+
+            const now = new Date().toISOString()
+
+            // Close any open task
+            const openIndex = logs.findIndex(l => !l.end)
+            if (openIndex !== -1) {
+                logs[openIndex].end = now
+            }
+
+            // Add new entry
+            logs.push({
+                id: Date.now(),
+                task: taskName,
+                start: now,
+                end: null
+            })
+
+            saveLogs()
+            input.value = ''
+            updateUI()
+        }
+
+        function endCurrentTask() {
+            const openIndex = logs.findIndex(l => !l.end)
+            if (openIndex === -1) return
+            
+            const now = new Date().toISOString()
+            logs[openIndex].end = now
+            saveLogs()
+            updateUI()
+        }
+
+        function deleteEntry(id) {
+            if (!confirm('Delete this entry permanently?')) return
+            
+            logs = logs.filter(l => l.id !== id)
+            saveLogs()
+            updateUI()
+        }
+
+        function startVoiceInput() {
+            if (!('SpeechRecognition' in window || 'webkitSpeechRecognition' in window)) {
+                alert("Voice input not supported in this browser.\nTry Chrome on Android or Safari on iOS.")
+                return
+            }
+
+            if (!recognition) {
+                recognition = new (window.SpeechRecognition || window.webkitSpeechRecognition)()
+                recognition.lang = 'en-US'
+                recognition.interimResults = false
+                recognition.maxAlternatives = 1
+                
+                recognition.onresult = function(event) {
+                    const transcript = event.results[0][0].transcript
+                    document.getElementById('task-input').value = transcript
+                }
+                
+                recognition.onerror = function(event) {
+                    console.error('Speech error', event)
+                    alert('Voice recognition error. Please type instead.')
+                }
+            }
+
+            try {
+                recognition.start()
+            } catch(e) {
+                alert('Could not start voice input. Please type the task.')
+            }
+        }
+
+        function exportCSV() {
+            if (logs.length === 0) {
+                alert("Nothing to export yet!")
+                return
+            }
+
+            let csv = "Date,Start Time,Task,End Time,Duration (minutes)\n"
+            
+            const sorted = [...logs].sort((a, b) => new Date(a.start) - new Date(b.start))
+            
+            sorted.forEach(log => {
+                const startDate = new Date(log.start)
+                const endDate = log.end ? new Date(log.end) : null
+                const durationMin = Math.round(calculateDuration(log.start, log.end) / 60000)
+                
+                const dateStr = startDate.toLocaleDateString('en-US')
+                const startTime = startDate.toLocaleTimeString('en-US', {hour:'numeric', minute:'2-digit'})
+                const endTime = endDate ? endDate.toLocaleTimeString('en-US', {hour:'numeric', minute:'2-digit'}) : 'ongoing'
+                
+                csv += `"${dateStr}","${startTime}","${log.task.replace(/"/g, '""')}","${endTime}",${durationMin}\n`
+            })
+
+            const blob = new Blob([csv], { type: 'text/csv' })
+            const url = URL.createObjectURL(blob)
+            const a = document.createElement('a')
+            a.href = url
+            a.download = `time-tracker-export-${new Date().toISOString().slice(0,10)}.csv`
+            a.click()
+            URL.revokeObjectURL(url)
+        }
+
+        function clearAllData() {
+            if (confirm('⚠️ Delete ALL time tracking data forever?\nThis cannot be undone.')) {
+                logs = []
+                localStorage.removeItem('timeTrackerLogs')
+                updateUI()
+            }
+        }
+
+        function showTab(tab) {
+            currentTab = tab
+            document.querySelectorAll('.tab-content').forEach((el, i) => {
+                el.classList.toggle('hidden', i !== tab)
+            })
+            
+            // update tab styles
+            document.getElementById('tab-0').classList.toggle('border-b-2', tab === 0)
+            document.getElementById('tab-0').classList.toggle('border-violet-500', tab === 0)
+            document.getElementById('tab-0').classList.toggle('text-violet-400', tab === 0)
+            document.getElementById('tab-0').classList.toggle('text-zinc-400', tab !== 0)
+            
+            document.getElementById('tab-1').classList.toggle('border-b-2', tab === 1)
+            document.getElementById('tab-1').classList.toggle('border-violet-500', tab === 1)
+            document.getElementById('tab-1').classList.toggle('text-violet-400', tab === 1)
+            document.getElementById('tab-1').classList.toggle('text-zinc-400', tab !== 1)
+        }
+
+        // Keyboard support (Enter to start)
+        function setupKeyboard() {
+            document.getElementById('task-input').addEventListener('keypress', function(e) {
+                if (e.key === 'Enter') {
+                    startNewTask()
+                }
+            })
+        }
+
+        // Initialize everything
+        function init() {
+            loadLogs()
+            updateUI()
+            showTab(0) // default to history
+            setupKeyboard()
+            
+            // Auto-save every 30 seconds (in case of crash)
+            setInterval(() => {
+                if (logs.length > 0) saveLogs()
+            }, 30000)
+            
+            // Welcome message on first use
+            if (logs.length === 0 && !localStorage.getItem('timeTrackerSeen')) {
+                setTimeout(() => {
+                    alert("👋 Welcome to your private time tracker!\n\n• Type or speak your task\n• Tap the big play button to start\n• Switching tasks automatically ends the previous one")
+                    localStorage.setItem('timeTrackerSeen', 'true')
+                }, 800)
+            }
+        }
+
+        // Start the app
+        window.onload = init
+    </script>
+</body>
+</html>

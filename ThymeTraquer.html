@@ -1,0 +1,602 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+    <script>
+    if ('serviceWorker' in navigator) {
+        window.addEventListener('load', () => {
+            const swCode = `
+                const CACHE_NAME = 'thymetraquer-v1';
+                self.addEventListener('install', (e) => {
+                    e.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(['./'])));
+                });
+                self.addEventListener('fetch', (e) => {
+                    e.respondWith(fetch(e.request).catch(() => caches.match(e.request)));
+                });
+            `;
+            const blob = new Blob([swCode], { type: 'text/javascript' });
+            navigator.serviceWorker.register(URL.createObjectURL(blob));
+        });
+    }
+
+    const manifest = {
+        "name": "ThymeTraquer",
+        "short_name": "Traquer",
+        "start_url": ".",
+        "display": "standalone",
+        "background_color": "#09090b",
+        "theme_color": "#7c3aed",
+        "icons": [{ "src": "https://cdn-icons-png.flaticon.com/512/2972/2972531.png", "sizes": "512x512", "type": "image/png" }]
+    };
+    const manifestBlob = new Blob([JSON.stringify(manifest)], { type: 'application/json' });
+    const manifestURL = URL.createObjectURL(manifestBlob);
+    const link = document.createElement('link');
+    link.rel = 'manifest';
+    link.href = manifestURL;
+    document.head.appendChild(link);
+
+    window.addEventListener('load', function() {
+        const lastMod = document.lastModified;
+        const storedMod = localStorage.getItem('site_last_mod');
+        if (storedMod && storedMod !== lastMod) {
+            localStorage.setItem('site_last_mod', lastMod);
+            window.location.reload(true);
+        } else {
+            localStorage.setItem('site_last_mod', lastMod);
+        }
+    });
+    </script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <title>ThymeTraquer</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+        body { font-family: 'Inter', sans-serif; overscroll-behavior: none; -webkit-user-select: none; user-select: none; }
+        .tail-container { max-width: 28rem; margin: 0 auto; }
+        .sticky-header { position: sticky; top: 0; z-index: 30; background: rgba(9, 9, 11, 0.8); backdrop-filter: blur(12px); border-bottom: 1px solid rgba(39, 39, 42, 0.8); }
+        .chip-btn { transition: all 0.2s ease; background-color: #18181b; border: 1px solid #27272a; color: #a1a1aa; }
+        .chip-btn:active { transform: scale(0.96); }
+        .border-project-violet { border-color: #8b5cf6 !important; }
+        .bg-project-violet { background-color: rgba(139, 92, 246, 0.1) !important; color: #a78bfa !important; }
+        .border-project-emerald { border-color: #10b981 !important; }
+        .bg-project-emerald { background-color: rgba(16, 185, 129, 0.1) !important; color: #34d399 !important; }
+        .border-project-amber { border-color: #f59e0b !important; }
+        .bg-project-amber { background-color: rgba(245, 158, 11, 0.1) !important; color: #fbbf24 !important; }
+        .border-project-blue { border-color: #3b82f6 !important; }
+        .bg-project-blue { background-color: rgba(59, 130, 246, 0.1) !important; color: #60a5fa !important; }
+        .border-project-rose { border-color: #f43f5e !important; }
+        .bg-project-rose { background-color: rgba(244, 63, 94, 0.1) !important; color: #fb7185 !important; }
+        .section-animate { animation: slideDown 0.3s ease-out forwards; }
+        @keyframes slideDown { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: translateY(0); } }
+        .warning-text { color: #ef4444 !important; animation: pulse 1.5s infinite; }
+        @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.6; } }
+    </style>
+</head>
+<body class="bg-zinc-950 text-zinc-100 min-h-screen">
+<div id="pull-indicator" class="flex flex-col justify-center items-center w-full h-0 overflow-hidden bg-zinc-950 transition-all duration-200">
+    <div id="pull-icon" class="text-violet-500 transition-transform duration-200">
+        <i class="fa-solid fa-arrow-down"></i>
+    </div>
+    <div id="pull-text" class="text-[10px] font-bold text-zinc-500 uppercase mt-1">Pull to refresh</div>
+</div>    <div id="top-anchor" class="sticky-header px-4 pt-4 pb-2">
+        <div class="tail-container">
+            <div class="flex items-center justify-between mb-4">
+                <div class="flex items-center gap-2">
+                    <div class="w-8 h-8 bg-violet-600 rounded-xl flex items-center justify-center text-white font-bold">⏱</div>
+                    <h1 class="text-xl font-bold tracking-tight">TimeTrack</h1>
+                </div>
+                <div class="text-right">
+                    <div class="text-[10px] text-zinc-500 uppercase font-bold">Today</div>
+                    <div id="total-display" class="text-xl font-semibold text-emerald-400 leading-none">0m</div>
+                    <div id="last-sync" class="text-[9px] text-zinc-600 font-mono mt-1"></div>
+                </div>
+            </div>
+
+            <div id="current-card" class="bg-zinc-900/80 rounded-2xl p-4 mb-2 border border-zinc-800 transition-all duration-300">
+                <div class="flex justify-between items-center">
+                    <div class="flex-1 min-w-0">
+                        <div id="current-task-name" class="text-sm font-semibold truncate">No active task</div>
+                        <div id="current-duration" class="text-2xl font-mono font-bold text-emerald-400">0m</div>
+                    </div>
+                    <div class="flex gap-2">
+                        <button id="pause-btn" onclick="togglePause()" class="hidden bg-zinc-800 text-amber-400 p-2 w-10 h-10 rounded-full border border-zinc-700"><i class="fa-solid fa-pause"></i></button>
+                        <button id="stop-btn" onclick="endCurrentTask()" class="hidden bg-zinc-800 text-red-400 p-2 w-10 h-10 rounded-full border border-zinc-700"><i class="fa-solid fa-stop"></i></button>
+                    </div>
+                </div>
+                <div id="guardian-msg" class="text-[10px] font-bold text-red-500 uppercase mt-1 hidden">Check long session</div>
+            </div>
+        </div>
+    </div>
+
+    <div class="tail-container p-4">
+        <div class="mb-6">
+            <div class="flex justify-between items-center mb-3 px-1">
+                <h2 class="text-xs font-bold text-zinc-500 uppercase tracking-widest">1. Select Project</h2>
+                <button onclick="openAddProjectModal()" class="text-[10px] bg-zinc-800 px-3 py-1 rounded-full border border-zinc-700 font-bold">+ Project</button>
+            </div>
+            <div id="projects-list" class="flex flex-wrap gap-2"></div>
+        </div>
+
+        <div id="hierarchy-container" class="space-y-6 mb-8">
+            <div id="job-section">
+                <h2 class="text-xs font-bold text-zinc-500 uppercase tracking-widest mb-3 px-1">2. Select Job</h2>
+                <div id="csv-jobs-list" class="flex flex-wrap gap-2"></div>
+            </div>
+            <div id="task-section" class="hidden section-animate">
+                <h2 class="text-xs font-bold text-zinc-500 uppercase tracking-widest mb-3 px-1">3. Select Task</h2>
+                <div id="csv-tasks-list" class="flex flex-wrap gap-2"></div>
+            </div>
+            <div id="subtask-section" class="hidden section-animate">
+                <h2 class="text-xs font-bold text-zinc-500 uppercase tracking-widest mb-3 px-1">4. Select SubTask</h2>
+                <div id="csv-subtasks-list" class="flex flex-wrap gap-2"></div>
+            </div>
+        </div>
+
+        <div id="start-trigger-area" class="mb-10 hidden section-animate">
+            <button onclick="openStartModal()" class="w-full bg-violet-600 hover:bg-violet-500 py-4 rounded-2xl font-bold text-lg shadow-lg transition-transform active:scale-95">
+                START TRACKING
+            </button>
+            <button onclick="clearSelection()" class="w-full text-zinc-600 text-[10px] font-bold uppercase mt-4">Clear Selection</button>
+        </div>
+
+        <div class="flex items-center border-b border-zinc-900 mb-4 sticky top-[160px] bg-zinc-950 z-20">
+            <button onclick="showTab(0)" id="tab-0" class="flex-1 py-3 text-xs font-bold border-b-2 border-violet-500 text-violet-400">HISTORY</button>
+            <button onclick="showTab(1)" id="tab-1" class="flex-1 py-3 text-xs font-bold text-zinc-500">STATS</button>
+            <div class="flex gap-4 px-4">
+                <button onclick="downloadCSV()" class="text-emerald-500"><i class="fa-solid fa-file-csv"></i></button>
+                <button onclick="clearAllHistory()" class="text-zinc-700"><i class="fa-solid fa-trash"></i></button>
+            </div>
+        </div>
+        <div id="tab-content-0" class="space-y-3 pb-20"></div>
+        <div id="tab-content-1" class="hidden space-y-3 pb-20"></div>
+    </div>
+
+    <div id="modal-overlay" class="fixed inset-0 bg-black/70 hidden z-40 backdrop-blur-sm" onclick="closeAllModals()"></div>
+    
+    <div id="project-modal" class="fixed bottom-0 left-0 right-0 bg-zinc-900 rounded-t-3xl p-6 z-50 transform translate-y-full transition-transform duration-300 max-w-md mx-auto">
+        <h3 class="text-lg font-bold mb-4">New Project</h3>
+        <input id="project-input" type="text" placeholder="e.g. Fisher Pantry" class="w-full bg-zinc-800 border border-zinc-700 rounded-xl px-4 py-3 mb-4 outline-none">
+        <button onclick="submitProject()" class="w-full bg-violet-600 py-3 rounded-xl font-bold">Add Project</button>
+    </div>
+
+    <div id="start-modal" class="fixed bottom-0 left-0 right-0 bg-zinc-900 rounded-t-3xl p-6 z-50 transform translate-y-full transition-transform duration-300 max-w-md mx-auto">
+        <h3 class="text-lg font-bold mb-2">Session Notes</h3>
+        <p id="start-modal-subtitle" class="text-xs text-zinc-500 mb-4 font-mono uppercase"></p>
+        <textarea id="start-notes" placeholder="Notes..." class="w-full bg-zinc-800 border border-zinc-700 rounded-xl px-4 py-3 mb-4 outline-none h-32"></textarea>
+        <button onclick="confirmAndStart()" class="w-full bg-emerald-600 py-3 rounded-xl font-bold">Start Now</button>
+    </div>
+
+    <div id="edit-modal" class="fixed bottom-0 left-0 right-0 bg-zinc-900 rounded-t-3xl p-6 z-50 transform translate-y-full transition-transform duration-300 max-w-md mx-auto">
+        <h3 class="text-lg font-bold mb-4 text-emerald-400">Edit Entry</h3>
+        <input type="hidden" id="edit-log-id">
+        <div class="space-y-4">
+            <select id="edit-project" class="w-full bg-zinc-800 border border-zinc-700 rounded-xl px-4 py-3"></select>
+            <textarea id="edit-notes" class="w-full bg-zinc-800 border border-zinc-700 rounded-xl px-4 py-3 h-24"></textarea>
+            <div class="flex items-center gap-4">
+                <label class="text-xs font-bold text-zinc-500 uppercase">Minutes:</label>
+                <input id="edit-minutes" type="number" class="flex-1 bg-zinc-800 border border-zinc-700 rounded-xl px-4 py-3">
+            </div>
+            <button onclick="submitEdit()" class="w-full bg-emerald-600 py-3 rounded-xl font-bold">Save Changes</button>
+        </div>
+    </div>
+
+<script>
+    let logs = [];
+    let projects = [];
+    let hierarchy = {};
+    let selProject = '', selJob = '', selTask = '', selSubTask = '';
+    let timerInterval = null;
+
+    const COLORS = ['violet', 'emerald', 'amber', 'blue', 'rose'];
+    const getProjColor = (name) => {
+        let hash = 0;
+        for (let i = 0; i < name.length; i++) hash = name.charCodeAt(i) + ((hash << 5) - hash);
+        return COLORS[Math.abs(hash) % COLORS.length];
+    };
+
+
+
+
+        function updateSyncTime() {
+        const now = new Date();
+        const timeStr = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+        document.getElementById('last-sync').textContent = `Updated: ${timeStr}`;
+        }
+
+
+
+    async function loadHierarchy() {
+        try {
+            const response = await fetch('JobTaskSubTask.csv');
+            const csvText = await response.text();
+            const rows = csvText.split('\n').slice(1);
+            const data = {};
+            rows.forEach(row => {
+                const parts = row.split(',').map(item => item?.trim());
+                const [j, t, s] = parts;
+                if (!j) return;
+                if (!data[j]) data[j] = {};
+                if (t) {
+                    if (!data[j][t]) data[j][t] = [];
+                    if (s) data[j][t].push(s);
+                }
+            });
+            hierarchy = data;
+            updateUI();
+        } catch (e) { console.error("CSV error", e); }
+    }
+
+    function loadData() {
+    logs = JSON.parse(localStorage.getItem('tt_v3_logs') || '[]');
+    projects = JSON.parse(localStorage.getItem('tt_v3_projects') || '["Fisher Pantry", "General Admin"]');
+    loadHierarchy();
+    updateSyncTime(); // <--- Add this line
+    }
+
+    function saveData() {
+        localStorage.setItem('tt_v3_logs', JSON.stringify(logs));
+        localStorage.setItem('tt_v3_projects', JSON.stringify(projects));
+    }
+
+    function renderChips(id, items, onClk, onDel, selectedVal) {
+        const container = document.getElementById(id);
+        container.innerHTML = '';
+        items.forEach((item, i) => {
+            const btn = document.createElement('button');
+            const isProject = id === 'projects-list';
+            const colorClass = isProject ? getProjColor(item) : '';
+            const isSel = item === selectedVal;
+            btn.className = `chip-btn px-4 py-2.5 rounded-xl text-xs font-bold border transition-all ${isSel ? (isProject ? `border-project-${colorClass} bg-project-${colorClass}` : 'border-violet-500 bg-violet-500/10 text-white') : ''}`;
+            btn.innerHTML = `<span>${item}</span>`;
+            if (onDel) {
+                const del = document.createElement('span');
+                del.innerHTML = ' ×';
+                del.className = 'ml-2 text-zinc-600 hover:text-red-400';
+                del.onclick = (e) => { e.stopPropagation(); onDel(i); };
+                btn.appendChild(del);
+            }
+            btn.onclick = () => { if(window.navigator.vibrate) window.navigator.vibrate(8); onClk(item); };
+            container.appendChild(btn);
+        });
+    }
+
+    function render() {
+        renderChips('projects-list', projects, (p) => { selProject = p; updateUI(); }, (i) => { projects.splice(i, 1); saveData(); updateUI(); }, selProject);
+        renderChips('csv-jobs-list', Object.keys(hierarchy), (j) => { selJob = j; selTask = ''; selSubTask = ''; updateUI(); }, null, selJob);
+        const tasks = selJob && hierarchy[selJob] ? Object.keys(hierarchy[selJob]) : [];
+        const taskSect = document.getElementById('task-section');
+        if (tasks.length > 0) {
+            taskSect.classList.remove('hidden');
+            renderChips('csv-tasks-list', tasks, (t) => { selTask = t; selSubTask = ''; updateUI(); }, null, selTask);
+        } else { taskSect.classList.add('hidden'); }
+        const subtasks = selJob && selTask && hierarchy[selJob][selTask] ? hierarchy[selJob][selTask] : [];
+        const subSect = document.getElementById('subtask-section');
+        if (subtasks.length > 0) {
+            subSect.classList.remove('hidden');
+            renderChips('csv-subtasks-list', subtasks, (s) => { selSubTask = s; updateUI(); }, null, selSubTask);
+        } else { subSect.classList.add('hidden'); }
+        document.getElementById('start-trigger-area').classList.toggle('hidden', !(selProject && selJob));
+        updateCurrentCard();
+        renderHistory();
+        updateTotal();
+    }
+
+    function openStartModal() {
+        document.getElementById('start-modal-subtitle').innerText = `${selJob}${selTask ? ' / ' + selTask : ''}`;
+        document.getElementById('modal-overlay').classList.remove('hidden');
+        document.getElementById('start-modal').classList.remove('translate-y-full');
+        document.getElementById('start-notes').focus();
+    }
+
+    function confirmAndStart() {
+        const notes = document.getElementById('start-notes').value.trim();
+        const activeIdx = logs.findIndex(l => !l.end);
+        if (activeIdx !== -1) endCurrentTask();
+        
+        logs.push({
+            id: Date.now(), project: selProject, job: selJob, task: selTask, subtask: selSubTask,
+            notes: notes, start: new Date().toISOString(), end: null, pausedAt: null, totalPausedMs: 0
+        });
+        
+        document.getElementById('start-notes').value = '';
+        closeAllModals();
+        saveData();
+        clearSelection(); // Reset UI chips
+        updateUI();
+
+        // JUMP BACK TO TOP
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function togglePause() {
+        const active = logs.find(l => !l.end);
+        if (!active) return;
+        const now = Date.now();
+        if (active.pausedAt) { active.totalPausedMs += (now - active.pausedAt); active.pausedAt = null; }
+        else { active.pausedAt = now; }
+        saveData(); updateUI();
+    }
+
+    function endCurrentTask() {
+        const idx = logs.findIndex(l => !l.end);
+        if (idx === -1) return;
+        const active = logs[idx];
+        if (active.pausedAt) { active.totalPausedMs += (Date.now() - active.pausedAt); active.pausedAt = null; }
+        active.end = new Date().toISOString();
+        saveData(); updateUI();
+    }
+
+    function updateCurrentCard() {
+        const active = logs.find(l => !l.end);
+        const card = document.getElementById('current-card'), name = document.getElementById('current-task-name'),
+              dur = document.getElementById('current-duration'), stopBtn = document.getElementById('stop-btn'),
+              pauseBtn = document.getElementById('pause-btn'), guardMsg = document.getElementById('guardian-msg');
+        if (active) {
+            const color = getProjColor(active.project);
+            card.className = `bg-zinc-900/80 rounded-2xl p-4 mb-2 border-l-4 border-project-${color} transition-all duration-300 shadow-lg`;
+            name.innerHTML = `<span class="text-project-${color}">${active.project}</span>: ${active.job}`;
+            stopBtn.classList.remove('hidden'); pauseBtn.classList.remove('hidden');
+            const updateTime = () => {
+                const now = active.pausedAt ? active.pausedAt : Date.now();
+                const ms = (now - new Date(active.start)) - active.totalPausedMs;
+                const min = Math.floor(ms / 60000);
+                dur.textContent = min + 'm';
+                if (min > 720) { dur.classList.add('warning-text'); guardMsg.classList.remove('hidden'); }
+                else { dur.classList.remove('warning-text'); guardMsg.classList.add('hidden'); }
+            };
+            if (active.pausedAt) {
+                pauseBtn.innerHTML = '<i class="fa-solid fa-play"></i>';
+                card.classList.add('opacity-60'); updateTime();
+                if (timerInterval) clearInterval(timerInterval);
+            } else {
+                pauseBtn.innerHTML = '<i class="fa-solid fa-pause"></i>';
+                card.classList.remove('opacity-60'); updateTime();
+                if (timerInterval) clearInterval(timerInterval);
+                timerInterval = setInterval(updateTime, 1000);
+            }
+        } else {
+            card.className = "bg-zinc-900/80 rounded-2xl p-4 mb-2 border border-zinc-800 transition-all duration-300";
+            name.textContent = "No active task"; dur.textContent = "0m";
+            stopBtn.classList.add('hidden'); pauseBtn.classList.add('hidden');
+            dur.classList.remove('warning-text'); guardMsg.classList.add('hidden');
+            if (timerInterval) clearInterval(timerInterval);
+        }
+    }
+
+    function renderHistory() {
+        const container = document.getElementById('tab-content-0');
+        container.innerHTML = '';
+        [...logs].reverse().forEach(log => {
+            const color = getProjColor(log.project);
+            const div = document.createElement('div');
+            div.className = `bg-zinc-900/40 p-4 rounded-2xl border-l-4 border-project-${color} flex justify-between items-center shadow-sm`;
+            
+            const end = log.end ? new Date(log.end) : (log.pausedAt ? new Date(log.pausedAt) : new Date());
+            const min = Math.floor(((end - new Date(log.start)) - (log.totalPausedMs || 0)) / 60000);
+            
+            // Build the hierarchy string dynamically to avoid extra dots/slashes if fields are empty
+            const hierarchy = [log.job, log.task, log.subtask].filter(Boolean).join(' • ');
+
+            div.innerHTML = `
+                <div class="flex-1 min-w-0 pr-4">
+                    <div class="text-[10px] text-project-${color} font-bold uppercase tracking-widest mb-0.5">
+                        ${log.project}
+                    </div>
+                    <div class="text-sm font-semibold text-zinc-200 leading-tight">
+                        ${hierarchy}
+                    </div>
+                    <div class="text-zinc-500 text-[11px] mt-1 italic whitespace-pre-wrap">
+                        ${log.notes ? log.notes : 'No notes'}
+                    </div>
+                </div>
+                <div class="text-right flex flex-col items-end">
+                    <div class="font-mono text-emerald-400 font-bold text-lg leading-none">${min}m</div>
+                    <div class="flex gap-3 mt-3 justify-end">
+                        <button onclick="openEditModal(${log.id})" class="text-[10px] text-zinc-500 font-bold uppercase">Edit</button>
+                        <button onclick="deleteLog(${log.id})" class="text-[10px] text-zinc-700 font-bold uppercase">Del</button>
+                    </div>
+                </div>`;
+            container.appendChild(div);
+        });
+    }
+
+
+
+    function openEditModal(id) {
+        const log = logs.find(l => l.id === id);
+        if (!log) return;
+        document.getElementById('edit-log-id').value = id;
+        document.getElementById('edit-notes').value = log.notes || '';
+        const end = log.end ? new Date(log.end) : (log.pausedAt ? new Date(log.pausedAt) : new Date());
+        const min = Math.floor(((end - new Date(log.start)) - (log.totalPausedMs || 0)) / 60000);
+        document.getElementById('edit-minutes').value = min;
+        const pSel = document.getElementById('edit-project');
+        pSel.innerHTML = '';
+        projects.forEach(p => {
+            const opt = document.createElement('option');
+            opt.value = p; opt.textContent = p;
+            if(p === log.project) opt.selected = true;
+            pSel.appendChild(opt);
+        });
+        document.getElementById('modal-overlay').classList.remove('hidden');
+        document.getElementById('edit-modal').classList.remove('translate-y-full');
+    }
+
+    function submitEdit() {
+        const id = parseInt(document.getElementById('edit-log-id').value);
+        const log = logs.find(l => l.id === id);
+        if (log) {
+            log.project = document.getElementById('edit-project').value;
+            log.notes = document.getElementById('edit-notes').value.trim();
+            const newMin = parseInt(document.getElementById('edit-minutes').value) || 0;
+            const startTime = new Date(log.start).getTime();
+            log.end = new Date(startTime + (newMin * 60000) + (log.totalPausedMs || 0)).toISOString();
+            saveData(); updateUI(); closeAllModals();
+        }
+    }
+
+    function openAddProjectModal() { document.getElementById('modal-overlay').classList.remove('hidden'); document.getElementById('project-modal').classList.remove('translate-y-full'); document.getElementById('project-input').focus(); }
+    function closeAllModals() {
+        document.getElementById('modal-overlay').classList.add('hidden');
+        document.getElementById('project-modal').classList.add('translate-y-full');
+        document.getElementById('edit-modal').classList.add('translate-y-full');
+        document.getElementById('start-modal').classList.add('translate-y-full');
+    }
+    function submitProject() {
+        const val = document.getElementById('project-input').value.trim();
+        if (val && !projects.includes(val)) { projects.push(val); saveData(); updateUI(); closeAllModals(); document.getElementById('project-input').value = ''; }
+    }
+    function showTab(i) {
+        document.getElementById('tab-content-0').classList.toggle('hidden', i !== 0);
+        document.getElementById('tab-content-1').classList.toggle('hidden', i !== 1);
+        document.getElementById('tab-0').className = i === 0 ? 'flex-1 py-3 text-xs font-bold border-b-2 border-violet-500 text-violet-400' : 'flex-1 py-3 text-xs font-bold text-zinc-500';
+        document.getElementById('tab-1').className = i === 1 ? 'flex-1 py-3 text-xs font-bold border-b-2 border-violet-500 text-violet-400' : 'flex-1 py-3 text-xs font-bold text-zinc-500';
+        if (i === 1) renderStats();
+    }
+    function renderStats() {
+        const container = document.getElementById('tab-content-1');
+        const totals = {};
+        logs.forEach(l => {
+            const end = l.end ? new Date(l.end) : (l.pausedAt ? new Date(l.pausedAt) : new Date());
+            const dur = ((end - new Date(l.start)) - (l.totalPausedMs || 0));
+            totals[l.project] = (totals[l.project] || 0) + dur;
+        });
+        container.innerHTML = '<h3 class="text-[10px] font-bold text-zinc-600 uppercase tracking-widest mb-4">Project Totals</h3>';
+        Object.keys(totals).forEach(p => {
+            const color = getProjColor(p);
+            const div = document.createElement('div');
+            div.className = `flex justify-between p-4 bg-zinc-900/40 rounded-2xl border-l-4 border-project-${color} mb-3`;
+            div.innerHTML = `<span class="text-sm font-semibold">${p}</span><span class="font-mono text-emerald-400 font-bold">${Math.floor(totals[p]/60000)}m</span>`;
+            container.appendChild(div);
+        });
+    }
+
+function downloadCSV() {
+    const headers = ["Elapsed Time (Decimal)", "Project", "Job", "Task", "SubTask", "Notes", "Login", "Logout"];
+
+    const formatDate = (dateStr) => {
+        if (!dateStr) return "";
+        const d = new Date(dateStr);
+        const pad = (n) => n.toString().padStart(2, '0');
+        return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+    };
+
+    const rows = logs.map(log => {
+        const start = new Date(log.start);
+        const end = log.end ? new Date(log.end) : new Date();
+        const elapsedMs = end - start - (log.totalPausedMs || 0);
+        const decimalHours = (elapsedMs / 3600000).toFixed(2);
+
+        return [
+            decimalHours,
+            log.project || "N/A",
+            log.job || "",
+            log.task || "",
+            log.subtask || "",
+            `"${(log.notes || "").replace(/"/g, '""')}"`,
+            formatDate(log.start),
+            formatDate(log.end || new Date().toISOString())
+        ].join(",");
+    });
+
+    const csvContent = [headers.join(","), ...rows].join("\n");
+    const fileName = `work_log_${new Date().toISOString().slice(0,10)}.csv`;
+
+    // iOS FIX: Encode as a Data URI
+    const encodedUri = 'data:text/csv;charset=utf-8,' + encodeURIComponent(csvContent);
+    const link = document.createElement("a");
+    link.setAttribute("href", encodedUri);
+    link.setAttribute("download", fileName);
+    
+    // Ensure it works in the PWA/Standalone mode
+    link.target = '_blank'; 
+    
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    }
+
+
+    function clearAllHistory() { if (confirm("Permanently clear all logs?")) { logs = []; saveData(); updateUI(); } }
+    function deleteLog(id) { if (confirm('Delete entry?')) { logs = logs.filter(l => l.id !== id); saveData(); updateUI(); } }
+    function clearSelection() { selProject = ''; selJob = ''; selTask = ''; selSubTask = ''; updateUI(); }
+    function updateTotal() {
+        const totalMs = logs.reduce((acc, l) => {
+            const end = l.end ? new Date(l.end) : (l.pausedAt ? new Date(l.pausedAt) : new Date());
+            return acc + ((end - new Date(l.start)) - (l.totalPausedMs || 0));
+        }, 0);
+        document.getElementById('total-display').textContent = Math.floor(totalMs / 60000) + 'm';
+    }
+    function updateUI() { render(); if (!document.getElementById('tab-content-1').classList.contains('hidden')) renderStats(); }
+    loadData();
+
+
+
+let touchStart = 0;
+let pullDistance = 0;
+const indicator = document.getElementById('pull-indicator');
+const pullIcon = document.getElementById('pull-icon');
+const pullText = document.getElementById('pull-text');
+const REFRESH_THRESHOLD = 150; // Distance to trigger refresh
+
+window.addEventListener('touchstart', (e) => {
+    if (window.scrollY <= 0) {
+        touchStart = e.touches[0].pageY;
+    } else {
+        touchStart = 0;
+    }
+}, { passive: true });
+
+window.addEventListener('touchmove', (e) => {
+    if (touchStart === 0 || window.scrollY > 0) return;
+
+    const touch = e.touches[0].pageY;
+    pullDistance = touch - touchStart;
+
+    if (pullDistance > 0) {
+        const height = Math.min(pullDistance / 2.5, 70);
+        indicator.style.height = `${height}px`;
+        indicator.style.opacity = height / 70;
+
+        // Feedback when threshold is met
+        if (pullDistance > REFRESH_THRESHOLD) {
+            pullIcon.style.transform = 'rotate(180deg)';
+            pullIcon.classList.replace('text-violet-500', 'text-emerald-400');
+            pullText.textContent = 'Release to refresh';
+            pullText.classList.replace('text-zinc-500', 'text-emerald-400');
+        } else {
+            pullIcon.style.transform = 'rotate(0deg)';
+            pullIcon.classList.replace('text-emerald-400', 'text-violet-500');
+            pullText.textContent = 'Pull to refresh';
+            pullText.classList.replace('text-emerald-400', 'text-zinc-500');
+        }
+    }
+}, { passive: true });
+
+window.addEventListener('touchend', () => {
+    if (pullDistance > REFRESH_THRESHOLD) {
+        if (window.navigator.vibrate) window.navigator.vibrate(50);
+        pullText.textContent = 'Refreshing...';
+        pullIcon.innerHTML = '<i class="fa-solid fa-arrows-rotate fa-spin"></i>';
+        window.location.reload();
+    } else {
+        indicator.style.transition = 'height 0.2s ease, opacity 0.2s ease';
+        indicator.style.height = '0px';
+        indicator.style.opacity = '0';
+    }
+    
+    // Reset after a short delay
+    setTimeout(() => {
+        touchStart = 0;
+        pullDistance = 0;
+        indicator.style.transition = '';
+    }, 200);
+});
+
+
+</script>
+</body>
+</html>

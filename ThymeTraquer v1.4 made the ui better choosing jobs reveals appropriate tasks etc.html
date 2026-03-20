@@ -1,0 +1,451 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+    <script>
+    window.addEventListener('load', function() {
+        const lastMod = document.lastModified;
+        const storedMod = localStorage.getItem('site_last_mod');
+        const displayElement = document.getElementById('debug-timestamp');
+        if (displayElement) { displayElement.innerText = "Build: " + lastMod; }
+        if (storedMod && storedMod !== lastMod) {
+            localStorage.setItem('site_last_mod', lastMod);
+            window.location.reload(true);
+        } else {
+            localStorage.setItem('site_last_mod', lastMod);
+        }
+    });
+    </script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>ThymeTraquer</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+        body { font-family: 'Inter', system-ui, sans-serif; overscroll-behavior: none; -webkit-user-select: none; user-select: none; }
+        .tail-container { max-width: 28rem; margin-left: auto; margin-right: auto; }
+        
+        /* Updated Button Contrast */
+        .chip-btn { 
+            transition: all 0.2s ease; 
+            background-color: #27272a; /* zinc-800 */
+            border: 1px solid #3f3f46; /* zinc-700 */
+            color: #e4e4e7; /* zinc-200 */
+        }
+        .chip-btn:active { transform: scale(0.95); }
+        
+        /* High Contrast Selected States */
+        .selected { 
+            border-color: #a78bfa !important; /* violet-400 */
+            background-color: rgba(167, 139, 250, 0.15) !important;
+            box-shadow: 0 0 12px rgba(167, 139, 250, 0.2);
+            color: #ffffff !important;
+        }
+        
+        .live-dot { animation: pulse 2s infinite; }
+        @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
+        .paused-bg { background-color: rgba(251, 191, 36, 0.1) !important; border-color: #fbbf24 !important; }
+    </style>
+</head>
+<body class="bg-zinc-950 text-zinc-100 min-h-screen pb-12">
+    <div class="tail-container p-4">
+        <div class="flex items-center justify-between mb-6 pt-2">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 bg-violet-600 rounded-2xl flex items-center justify-center text-white font-bold text-2xl">⏱</div>
+                <div>
+                    <h1 class="text-2xl font-bold tracking-tight">TimeTrack</h1>
+                    <p class="text-zinc-400 text-xs">Project + Job Required</p>
+                </div>
+            </div>
+            <div class="text-right">
+                <div class="text-xs text-zinc-500 uppercase">Total Today</div>
+                <div id="total-display" class="text-2xl font-semibold text-emerald-400">0m</div>
+            </div>
+        </div>
+
+        <div id="current-card" class="bg-zinc-900 rounded-3xl p-6 mb-6 shadow-xl border border-zinc-800 transition-colors duration-300">
+            <div class="flex justify-between items-start mb-4">
+                <div class="flex items-center gap-2">
+                    <div id="current-dot" class="w-3 h-3 bg-emerald-500 rounded-full live-dot hidden"></div>
+                    <span id="current-status" class="text-zinc-500 font-medium text-sm uppercase">Idle</span>
+                </div>
+                <div class="flex gap-2">
+                    <button id="pause-btn" onclick="togglePause()" class="hidden text-xs bg-zinc-800 text-amber-400 px-4 py-2 rounded-2xl font-bold border border-zinc-700">PAUSE</button>
+                    <button id="stop-btn" onclick="endCurrentTask()" class="hidden text-xs bg-zinc-800 text-red-400 px-4 py-2 rounded-2xl font-bold border border-zinc-700">STOP</button>
+                </div>
+            </div>
+            <div id="current-task-name" class="text-xl font-semibold mb-1 text-zinc-100">No active task</div>
+            <div id="current-duration" class="text-4xl font-mono font-bold text-emerald-400 mt-4">0m</div>
+        </div>
+
+        <div class="mb-4 bg-zinc-900/50 rounded-3xl p-4 border border-zinc-800">
+            <div class="flex justify-between mb-3">
+                <h2 class="text-sm font-semibold text-violet-400 uppercase tracking-wider">1. Project</h2>
+                <button onclick="openAddProjectModal()" class="text-xs bg-violet-600 px-3 py-1 rounded-lg font-bold">+ Add</button>
+            </div>
+            <div id="projects-list" class="flex flex-wrap gap-2"></div>
+        </div>
+
+        <div id="hierarchy-container" class="space-y-4 mb-6">
+            <div class="bg-zinc-900/50 rounded-3xl p-4 border border-zinc-800">
+                <h2 class="text-sm font-semibold text-emerald-400 mb-3 uppercase tracking-wider">2. Job</h2>
+                <div id="csv-jobs-list" class="flex flex-wrap gap-2"></div>
+            </div>
+            <div id="task-section" class="bg-zinc-900/50 rounded-3xl p-4 border border-zinc-800 hidden">
+                <h2 class="text-sm font-semibold text-blue-400 mb-3 uppercase tracking-wider">3. Task</h2>
+                <div id="csv-tasks-list" class="flex flex-wrap gap-2"></div>
+            </div>
+            <div id="subtask-section" class="bg-zinc-900/50 rounded-3xl p-4 border border-zinc-800 hidden">
+                <h2 class="text-sm font-semibold text-amber-400 mb-3 uppercase tracking-wider">4. SubTask</h2>
+                <div id="csv-subtasks-list" class="flex flex-wrap gap-2"></div>
+            </div>
+        </div>
+
+        <div id="start-trigger-area" class="mb-8 hidden">
+            <button onclick="confirmAndStart()" class="w-full bg-emerald-600 hover:bg-emerald-500 py-4 rounded-3xl font-bold text-lg shadow-lg">
+                START TRACKING
+            </button>
+            <button onclick="clearSelection()" class="w-full text-zinc-500 text-xs mt-3">Clear Selection</button>
+        </div>
+
+        <div class="flex items-center border-b border-zinc-800 mb-5">
+            <button onclick="showTab(0)" id="tab-0" class="flex-1 py-4 font-medium border-b-2 border-violet-500 text-violet-400 text-sm">HISTORY</button>
+            <button onclick="showTab(1)" id="tab-1" class="flex-1 py-4 font-medium text-zinc-400 text-sm">STATS</button>
+            <div class="flex gap-4 px-4">
+                <button onclick="exportToCSV()" class="text-emerald-400 hover:text-emerald-300 transition-colors"><i class="fa-solid fa-file-export"></i></button>
+                <button onclick="clearAllHistory()" class="text-red-500 hover:text-red-400 transition-colors"><i class="fa-solid fa-trash-can"></i></button>
+            </div>
+        </div>
+        <div id="tab-content-0" class="space-y-4"></div>
+        <div id="tab-content-1" class="hidden space-y-4"></div>
+
+        <div id="modal-overlay" class="fixed inset-0 bg-black/60 hidden z-40" onclick="closeModal()"></div>
+        <div id="project-modal" class="fixed bottom-0 left-0 right-0 bg-zinc-900 rounded-t-3xl p-6 z-50 transform translate-y-full transition-transform duration-300 max-w-md mx-auto">
+            <h3 class="text-lg font-semibold mb-4 text-violet-400">Add Project</h3>
+            <input id="project-input" type="text" placeholder="e.g. Smith Kitchen" class="w-full bg-zinc-800 border border-zinc-700 rounded-2xl px-4 py-3 mb-4 outline-none focus:border-violet-500">
+            <button onclick="submitProject()" class="w-full bg-violet-600 py-3 rounded-2xl font-bold text-white">Add Project</button>
+        </div>
+        <p id="debug-timestamp" style="font-size: 10px; color: #444; text-align: center; margin-top: 20px;"></p>
+    </div>
+
+<script>
+    let logs = [];
+    let projects = [];
+    let hierarchy = {};
+    let selProject = '', selJob = '', selTask = '', selSubTask = '';
+    let timerInterval = null;
+
+    const csvContent = `Job, Task, SubTask
+Planning
+Drawing
+BuyingMaterials
+Cabinet, Rip
+Cabinet, Crosscut
+Cabinet, Sand, Festool
+Cabinet, Sand, Hand
+Cabinet, Finish
+Cabinet, PocketHole
+Cabinet, Domino
+Cabinet, ScrewLayout
+Cabinet, Assemble
+Cabinet, AttachFaceFrame
+Cabinet, InstallDrawers
+Cabinet, Deliver
+Cabinet, Install
+FaceFrame, Plane
+FaceFrame, Rip
+FaceFrame, Crosscut
+FaceFrame, Sand, Farrington
+FaceFrame, Sand, Festool
+FaceFrame, Sand, Hand
+FaceFrame, Finish
+FaceFrame, PocketHole
+FaceFrame, Domino
+FaceFrame, Assemble
+Drawer, Rip
+Drawer, Crosscut
+Drawer, Sand, Farrington
+Drawer, Sand, Festool
+Drawer, Sand, Hand
+Drawer, Finish
+Drawer, PocketHole
+Drawer, Domino
+Drawer, ScrewLayout
+Drawer, Assemble
+Drawer, AttachHardware
+Drawer, InstallDrawers
+Drawer, Deliver
+Drawer, Install`;
+
+    function parseCSV() {
+        const rows = csvContent.split('\n').slice(1);
+        const data = {};
+        rows.forEach(row => {
+            const parts = row.split(',').map(item => item?.trim());
+            const [j, t, s] = parts;
+            if (!j) return;
+            if (!data[j]) data[j] = {};
+            if (t) {
+                if (!data[j][t]) data[j][t] = [];
+                if (s) data[j][t].push(s);
+            }
+        });
+        hierarchy = data;
+    }
+
+    function loadData() {
+        logs = JSON.parse(localStorage.getItem('tt_v3_logs') || '[]');
+        projects = JSON.parse(localStorage.getItem('tt_v3_projects') || '["Fisher Pantry", "General Admin"]');
+        parseCSV();
+    }
+
+    function saveData() {
+        localStorage.setItem('tt_v3_logs', JSON.stringify(logs));
+        localStorage.setItem('tt_v3_projects', JSON.stringify(projects));
+    }
+
+    function render() {
+        renderChips('projects-list', projects, (p) => { selProject = p; updateUI(); }, (i) => { projects.splice(i, 1); saveData(); updateUI(); }, selProject);
+        renderChips('csv-jobs-list', Object.keys(hierarchy), (j) => { selJob = j; selTask = ''; selSubTask = ''; updateUI(); }, null, selJob);
+
+        const tasks = selJob && hierarchy[selJob] ? Object.keys(hierarchy[selJob]) : [];
+        const taskSection = document.getElementById('task-section');
+        if (tasks.length > 0) {
+            taskSection.classList.remove('hidden');
+            renderChips('csv-tasks-list', tasks, (t) => { selTask = t; selSubTask = ''; updateUI(); }, null, selTask);
+        } else { taskSection.classList.add('hidden'); }
+
+        const subtasks = selJob && selTask && hierarchy[selJob][selTask] ? hierarchy[selJob][selTask] : [];
+        const subSection = document.getElementById('subtask-section');
+        if (subtasks.length > 0) {
+            subSection.classList.remove('hidden');
+            renderChips('csv-subtasks-list', subtasks, (s) => { selSubTask = s; updateUI(); }, null, selSubTask);
+        } else { subSection.classList.add('hidden'); }
+
+        document.getElementById('start-trigger-area').classList.toggle('hidden', !(selProject && selJob));
+        updateCurrentCard();
+        renderHistory();
+        updateTotal();
+    }
+
+    function renderChips(id, items, onClk, onDel, selectedVal) {
+        const container = document.getElementById(id);
+        container.innerHTML = '';
+        items.forEach((item, i) => {
+            const btn = document.createElement('button');
+            btn.className = `chip-btn px-4 py-2.5 rounded-2xl text-sm font-semibold border ${item === selectedVal ? 'selected' : ''}`;
+            btn.innerHTML = `<span>${item}</span>`;
+            if (onDel) {
+                const del = document.createElement('span');
+                del.innerHTML = ' ×';
+                del.className = 'ml-2 text-zinc-500 hover:text-red-400 transition-colors';
+                del.onclick = (e) => { e.stopPropagation(); onDel(i); };
+                btn.appendChild(del);
+            }
+            btn.onclick = () => onClk(item);
+            container.appendChild(btn);
+        });
+    }
+
+    function confirmAndStart() {
+        const title = `${selJob}${selTask ? ' > ' + selTask : ''}${selSubTask ? ' > ' + selSubTask : ''}`;
+        const notes = prompt(`Notes for [${selProject}] ${title}:`, "");
+        if (notes === null) return;
+
+        const activeIdx = logs.findIndex(l => !l.end);
+        if (activeIdx !== -1) endCurrentTask();
+
+        logs.push({
+            id: Date.now(),
+            project: selProject,
+            job: selJob,
+            task: selTask,
+            subtask: selSubTask,
+            notes: notes.trim(),
+            start: new Date().toISOString(),
+            end: null,
+            pausedAt: null,
+            totalPausedMs: 0
+        });
+
+        clearSelection();
+        saveData();
+        updateUI();
+    }
+
+    function togglePause() {
+        const active = logs.find(l => !l.end);
+        if (!active) return;
+        const now = Date.now();
+        if (active.pausedAt) {
+            active.totalPausedMs += (now - active.pausedAt);
+            active.pausedAt = null;
+        } else {
+            active.pausedAt = now;
+        }
+        saveData();
+        updateUI();
+    }
+
+    function endCurrentTask() {
+        const idx = logs.findIndex(l => !l.end);
+        if (idx === -1) return;
+        const active = logs[idx];
+        if (active.pausedAt) {
+            active.totalPausedMs += (Date.now() - active.pausedAt);
+            active.pausedAt = null;
+        }
+        active.end = new Date().toISOString();
+        saveData();
+        updateUI();
+    }
+
+    function updateCurrentCard() {
+        const active = logs.find(l => !l.end);
+        const card = document.getElementById('current-card');
+        const name = document.getElementById('current-task-name');
+        const dur = document.getElementById('current-duration');
+        const dot = document.getElementById('current-dot');
+        const status = document.getElementById('current-status');
+        const stopBtn = document.getElementById('stop-btn');
+        const pauseBtn = document.getElementById('pause-btn');
+
+        if (active) {
+            name.textContent = `${active.project}: ${active.job}${active.task ? ' - ' + active.task : ''}`;
+            stopBtn.classList.remove('hidden');
+            pauseBtn.classList.remove('hidden');
+            
+            if (active.pausedAt) {
+                status.textContent = "Paused";
+                status.className = "text-amber-400 font-medium text-sm uppercase";
+                pauseBtn.textContent = "RESUME";
+                pauseBtn.className = "text-xs bg-amber-900/30 text-amber-400 px-4 py-2 rounded-2xl font-bold border border-amber-500/50";
+                card.classList.add('paused-bg');
+                dot.classList.add('hidden');
+                const ms = (active.pausedAt - new Date(active.start)) - active.totalPausedMs;
+                dur.textContent = Math.floor(ms / 60000) + 'm';
+                if (timerInterval) clearInterval(timerInterval);
+            } else {
+                status.textContent = "Tracking";
+                status.className = "text-emerald-400 font-medium text-sm uppercase";
+                pauseBtn.textContent = "PAUSE";
+                pauseBtn.className = "text-xs bg-zinc-800 text-amber-400 px-4 py-2 rounded-2xl font-bold border border-zinc-700";
+                card.classList.remove('paused-bg');
+                dot.classList.remove('hidden');
+                if (timerInterval) clearInterval(timerInterval);
+                timerInterval = setInterval(() => {
+                    const ms = (Date.now() - new Date(active.start)) - active.totalPausedMs;
+                    dur.textContent = Math.floor(ms / 60000) + 'm';
+                }, 1000);
+            }
+        } else {
+            name.textContent = "No active task";
+            dur.textContent = "0m";
+            status.textContent = "Idle";
+            status.className = "text-zinc-500 font-medium text-sm uppercase";
+            dot.classList.add('hidden');
+            stopBtn.classList.add('hidden');
+            pauseBtn.classList.add('hidden');
+            card.classList.remove('paused-bg');
+            if (timerInterval) clearInterval(timerInterval);
+        }
+    }
+
+    function renderHistory() {
+        const container = document.getElementById('tab-content-0');
+        container.innerHTML = '';
+        [...logs].reverse().forEach(log => {
+            const div = document.createElement('div');
+            div.className = 'bg-zinc-900 p-4 rounded-3xl border border-zinc-800 flex justify-between items-center';
+            const end = log.end ? new Date(log.end) : (log.pausedAt ? new Date(log.pausedAt) : new Date());
+            const min = Math.floor(((end - new Date(log.start)) - (log.totalPausedMs || 0)) / 60000);
+            div.innerHTML = `
+                <div>
+                    <div class="text-xs text-violet-400 font-bold uppercase">${log.project}</div>
+                    <div class="font-semibold">${log.job} ${log.task ? '• ' + log.task : ''}</div>
+                    <div class="text-zinc-500 text-xs italic">${log.notes ? '"' + log.notes + '"' : ''}</div>
+                </div>
+                <div class="text-right">
+                    <div class="font-mono text-emerald-400 font-bold">${min}m</div>
+                    <button onclick="deleteLog(${log.id})" class="text-[10px] text-zinc-600 font-bold tracking-widest uppercase mt-1">Delete</button>
+                </div>`;
+            container.appendChild(div);
+        });
+    }
+
+    function exportToCSV() {
+        if (logs.length === 0) return alert("No data to export!");
+        let csv = [["Date", "Project", "Job", "Task", "SubTask", "Notes", "Minutes"].join(",")];
+        logs.forEach(l => {
+            const start = new Date(l.start);
+            const end = l.end ? new Date(l.end) : (l.pausedAt ? new Date(l.pausedAt) : new Date());
+            const min = (((end - start) - (l.totalPausedMs || 0)) / 60000).toFixed(2);
+            const clean = (s) => `"${(s || '').replace(/"/g, '""')}"`;
+            csv.push([start.toLocaleDateString(), clean(l.project), clean(l.job), clean(l.task), clean(l.subtask), clean(l.notes), min].join(","));
+        });
+        const blob = new Blob([csv.join("\n")], { type: 'text/csv' });
+        const link = document.createElement("a");
+        link.href = URL.createObjectURL(blob);
+        link.download = `Log_${new Date().toISOString().split('T')[0]}.csv`;
+        link.click();
+    }
+
+    function clearAllHistory() {
+        if (confirm("Permanently clear all logs?")) {
+            logs = [];
+            saveData();
+            updateUI();
+        }
+    }
+
+    function updateTotal() {
+        const totalMs = logs.reduce((acc, l) => {
+            const end = l.end ? new Date(l.end) : (l.pausedAt ? new Date(l.pausedAt) : new Date());
+            return acc + ((end - new Date(l.start)) - (l.totalPausedMs || 0));
+        }, 0);
+        document.getElementById('total-display').textContent = Math.floor(totalMs / 60000) + 'm';
+    }
+
+    function deleteLog(id) { if (confirm('Delete entry?')) { logs = logs.filter(l => l.id !== id); saveData(); updateUI(); } }
+    function clearSelection() { selProject = ''; selJob = ''; selTask = ''; selSubTask = ''; updateUI(); }
+    function openAddProjectModal() { document.getElementById('modal-overlay').classList.remove('hidden'); document.getElementById('project-modal').classList.remove('translate-y-full'); }
+    function closeModal() { document.getElementById('modal-overlay').classList.add('hidden'); document.getElementById('project-modal').classList.add('translate-y-full'); }
+    function submitProject() {
+        const val = document.getElementById('project-input').value.trim();
+        if (val && !projects.includes(val)) {
+            projects.push(val); saveData(); updateUI(); closeModal(); document.getElementById('project-input').value = '';
+        }
+    }
+
+    function showTab(i) {
+        document.getElementById('tab-content-0').classList.toggle('hidden', i !== 0);
+        document.getElementById('tab-content-1').classList.toggle('hidden', i !== 1);
+        document.getElementById('tab-0').className = i === 0 ? 'flex-1 py-4 font-medium border-b-2 border-violet-500 text-violet-400 text-sm' : 'flex-1 py-4 font-medium text-zinc-400 text-sm';
+        document.getElementById('tab-1').className = i === 1 ? 'flex-1 py-4 font-medium border-b-2 border-violet-500 text-violet-400 text-sm' : 'flex-1 py-4 font-medium text-zinc-400 text-sm';
+        if (i === 1) renderStats();
+    }
+
+    function renderStats() {
+        const container = document.getElementById('tab-content-1');
+        const totals = {};
+        logs.forEach(l => {
+            const end = l.end ? new Date(l.end) : (l.pausedAt ? new Date(l.pausedAt) : new Date());
+            const dur = ((end - new Date(l.start)) - (l.totalPausedMs || 0));
+            totals[l.project] = (totals[l.project] || 0) + dur;
+        });
+        container.innerHTML = '<h3 class="text-xs font-bold text-zinc-500 uppercase mb-3">Project Totals</h3>';
+        Object.keys(totals).forEach(p => {
+            const div = document.createElement('div');
+            div.className = 'flex justify-between p-4 bg-zinc-900 rounded-2xl border border-zinc-800 mb-2 shadow-sm';
+            div.innerHTML = `<span>${p}</span><span class="font-mono text-emerald-400 font-bold">${Math.floor(totals[p]/60000)}m</span>`;
+            container.appendChild(div);
+        });
+    }
+
+    function updateUI() { render(); if (!document.getElementById('tab-content-1').classList.contains('hidden')) renderStats(); }
+
+    loadData();
+    updateUI();
+</script>
+</body>
+</html>

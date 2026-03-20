@@ -1,0 +1,41 @@
+Job, Task, SubTask
+Planning
+Drawing
+BuyingMaterials
+Cabinet, Rip
+Cabinet, Crosscut
+Cabinet, Sand, Festool
+Cabinet, Sand, Hand
+Cabinet, Finish
+Cabinet, PocketHole
+Cabinet, Domino
+Cabinet, ScrewLayout
+Cabinet, Assemble
+Cabinet, AttachFaceFrame
+Cabinet, InstallDrawers
+Cabinet, Deliver
+Cabinet, Install
+FaceFrame, Plane
+FaceFrame, Rip
+FaceFrame, Crosscut
+FaceFrame, Sand, Farrington
+FaceFrame, Sand, Festool
+FaceFrame, Sand, Hand
+FaceFrame, Finish
+FaceFrame, PocketHole
+FaceFrame, Domino
+FaceFrame, Assemble
+Drawer, Rip
+Drawer, Crosscut
+Drawer, Sand, Farrington
+Drawer, Sand, Festool
+Drawer, Sand, Hand
+Drawer, Finish
+Drawer, PocketHole
+Drawer, Domino
+Drawer, ScrewLayout
+Drawer, Assemble
+Drawer, AttachHardware
+Drawer, InstallDrawers
+Drawer, Deliver
+Drawer, Install
